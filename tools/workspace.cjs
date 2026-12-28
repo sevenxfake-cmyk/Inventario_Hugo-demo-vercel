@@ -64,6 +64,11 @@ module.exports = async function verifyWorkspace(browser, url) {
     assert(await client.locator('#moveSave').isDisabled());
     await client.locator('#moveKind').selectOption('Conteo');
     await client.locator('#moveAmount').fill('0');
+    page.once('dialog',d=>d.dismiss());
+    await click('#moveSave');
+    assert(await client.locator('#stockDialog').isVisible());
+    assert.equal((await snapshot()).products[0].stock,starting.stock+1.25);
+    page.once('dialog',d=>d.accept());
     await click('#moveSave');
     await client.locator('#stockDialog').waitFor({state:'hidden'});
     await client.locator('[data-stock-filter] strong').filter({hasText:/^1$/}).waitFor();
@@ -130,6 +135,10 @@ module.exports = async function verifyWorkspace(browser, url) {
     assert(draft.name.includes('borrador')&&draft.sheet.includes('Zona &amp; Sur 09'));
     assert.equal((draft.sheet.match(/<c r="F\d+" s="7"\/>/g)||[]).length,15);
     await click('.editor-level-card[data-level="5"] .remove-level');
+    await click('#runDecisionCancel');
+    assert.equal(await client.locator('.editor-level-card').count(),5);
+    await click('.editor-level-card[data-level="5"] .remove-level');
+    await click('#runDecisionConfirm');
     await click('.editor-level-card[data-level="4"] .add-level-product');
     await client.locator('.editor-product-picker input').fill(otherRack.products[0].sku);
     await click('.editor-product-option');
@@ -154,6 +163,15 @@ module.exports = async function verifyWorkspace(browser, url) {
       assert(await prompt.locator('#runDecisionCancel').evaluate(b=>b===b.ownerDocument.activeElement));
     };
     const deleteInRack='.editor-space-header .worker-delete';
+    await click('.editor-product-change');
+    await client.locator('.editor-product-picker input').fill('cambio pendiente');
+    await click('#warehouseEditorSave');
+    await client.locator('#warehouseEditorError').waitFor();
+    assert.match(await client.locator('#warehouseEditorError').innerText(),/producto pendiente/);
+    await click('.cancel-product-change');
+    await click('#warehouseEditorSave');
+    await expectRemoval('.editor-product-actions .worker-delete',otherRack.products[0].name);
+    await click('#runDecisionCancel');
     await expectRemoval(deleteInRack,'Zona & Sur 09');
     assert.match(await prompt.innerText(),/1 asignación de producto/);
     await click('#runDecisionCancel');

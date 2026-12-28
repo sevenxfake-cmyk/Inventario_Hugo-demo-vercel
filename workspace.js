@@ -66,6 +66,9 @@ function installWebInventory({esc,icon,exportCSV,table,paginate,go}){
   dialog.addEventListener('keydown',e=>{if(e.key==='Escape')e.stopPropagation();});
   let data,filters={},pageIndex=0,categoryMetric='stock';
   win.addEventListener('storage',e=>{
+    if(e.key==='inventario-hugo-demo-v2-epoch'){
+      win.toast('La demo se restableció en otra pestaña. Recarga para volver a editar.',true);return;
+    }
     if(e.key!==favoriteKey)return;
     try{
       const saved=JSON.parse(e.newValue);
@@ -119,6 +122,7 @@ function installWebInventory({esc,icon,exportCSV,table,paginate,go}){
       preview();quantity.focus();
     }
     find.oninput=()=>{
+      if(selected){quantity.value='';$('moveNote').value='';}
       selected=null;$('moveSelected').replaceChildren();preview();
       const q=clean(find.value),list=q?data.products.filter(p=>matches(p,q)).slice(0,7):[];
       $('moveOptions').innerHTML=list.map(p=>`<button type="button">${esc(p.sku)} · ${esc(p.name)}</button>`).join('')||(q?'Sin coincidencias':'');
@@ -129,7 +133,8 @@ function installWebInventory({esc,icon,exportCSV,table,paginate,go}){
     dialog.oncancel=e=>{if(busy)e.preventDefault();};
     dialog.querySelector('form').onsubmit=async e=>{
       e.preventDefault();
-      if(save.disabled||busy)return;
+      if(save.disabled||busy||!selected)return;
+      if(kind.value==='Conteo'&&!win.confirmStockReplacement(selected,quantity.valueAsNumber))return;
       busy=true;save.disabled=true;e.target.inert=true;
       try{
         const result=await desktopApi('/api/products/'+encodeURIComponent(selected.id)+'/movement','POST',{
@@ -279,7 +284,7 @@ function installWebInventory({esc,icon,exportCSV,table,paginate,go}){
     }
     expand.onclick=()=>toggle(expand.getAttribute('aria-expanded')!=='true');
     host.querySelectorAll('[data-shelf]').forEach(b=>b.onclick=()=>{selection=b.dataset.shelf;shelf();});
-    host.querySelectorAll('[data-place]').forEach(b=>b.onclick=()=>{filters={place:b.dataset.place};pageIndex=0;go('inventory');});
+    host.querySelectorAll('[data-place]').forEach(b=>b.onclick=()=>{filters={place:b.dataset.place,placeKey:placeKey(data.layout[Number(b.dataset.place)])};pageIndex=0;go('inventory');});
     $('shelfList').onclick=e=>{
       const item=e.target.closest('[data-item]');
       if(item){filters={query:item.dataset.item};pageIndex=0;go('inventory');}
@@ -297,11 +302,17 @@ function installWebInventory({esc,icon,exportCSV,table,paginate,go}){
       <td><button data-move="${esc(p.id)}" title="Registrar movimiento" class="web-icon" aria-label="Movimiento de ${esc(p.sku)}">${icon('i-arrows')}</button></td>
       </tr>`).join('')}</tbody></table></div>${!products.length?'<p class="no-items">No hay productos que mostrar.</p>':''}`;
   }
+  const placeKey=w=>JSON.stringify([w.empresa_id,w.name]);
   function inventory(){
+    // El orden puede cambiar en otra pestaña. No reutilizar el índice para otro almacén.
+    if(filters.placeKey){
+      const index=data.layout.findIndex(w=>placeKey(w)===filters.placeKey);
+      filters.place=index<0?'missing':String(index);
+    }
     const locations=new Map();
     data.layout.forEach((w,i)=>w.spaces.forEach(s=>s.products.forEach(item=>{
       if(!locations.has(item.productId))locations.set(item.productId,[]);
-      locations.get(item.productId).push({index:String(i),label:w.name+' / '+s.name+' / Nivel '+item.level});
+      locations.get(item.productId).push({index:String(i),label:(data.empresas.find(c=>c.id===w.empresa_id)?.name||'')+' / '+w.name+' / '+s.name+' / Nivel '+item.level});
     })));
     const categories=[...new Set(data.products.map(p=>p.category))].sort();
     host.innerHTML=heading('Existencias','El stock es global. Cada producto se cuenta una vez, aunque tenga varias ubicaciones.',newMove)+`
@@ -316,6 +327,8 @@ function installWebInventory({esc,icon,exportCSV,table,paginate,go}){
         <footer class="stock-pages"><button class="web-secondary" id="stockPrev">Anterior</button><span id="pageInfo"></span><button class="web-secondary" id="stockNext">Siguiente</button></footer>
       </section>`;
     const controls={query:$('stockFind'),category:$('stockCategory'),place:$('stockPlace'),status:$('stockFilter')};
+    if(filters.place==='missing')controls.place.add(new win.Option('Almacén ya no disponible','missing'));
+    if(filters.category&&!categories.includes(filters.category))controls.category.add(new win.Option(filters.category+' (sin productos)',filters.category));
     const draw=()=>{
       const {query,category,place,status:filter}=filters;
       const found=data.products.filter(p=>{
@@ -335,7 +348,11 @@ function installWebInventory({esc,icon,exportCSV,table,paginate,go}){
     };
     for(const [key,input] of Object.entries(controls)){
       input.value=filters[key]||'';
-      input.oninput=()=>{filters[key]=input.value;pageIndex=0;draw();};
+      input.oninput=()=>{
+        filters[key]=input.value;
+        if(key==='place')filters.placeKey=data.layout[input.value]?placeKey(data.layout[input.value]):null;
+        pageIndex=0;draw();
+      };
     }
     $('stockPrev').onclick=()=>{pageIndex--;draw();win.scrollTo(0,0);};
     $('stockNext').onclick=()=>{pageIndex++;draw();win.scrollTo(0,0);};
@@ -370,15 +387,14 @@ function installWebInventory({esc,icon,exportCSV,table,paginate,go}){
         <button class="web-secondary" id="resetDemo">Restablecer demo</button></div>`;
     $('themeChoice').onclick=()=>theme.click();
     $('resetDemo').onclick=async()=>{
-      if(!confirm('¿Descartar todos los cambios locales de la demo y recuperar los ejemplos originales?'))return;
-      const reset=()=>{
-        localStorage.removeItem(favoriteKey);
-        localStorage.removeItem('inventario-hugo-demo-v2');
-        localStorage.removeItem('inventory-structure-draft-v1-demo-admin');
-      };
-      if(navigator.locks)await navigator.locks.request('inventario-hugo-demo-v2',reset);else reset();
-      win.InventoryFormGuard.reset();
-      location.reload();
+      const answer=win.prompt('Esto borrará los cambios, movimientos, favoritos y borradores de todas las pestañas en este navegador. Escribe RESTABLECER para continuar.');
+      if(answer===null)return;
+      if(answer.trim()!=='RESTABLECER'){win.toast('Se conservaron los datos. Para restablecer escribe RESTABLECER.',true);return;}
+      try{
+        await desktopApi('/api/reset','POST',{confirm:answer.trim()});
+        win.InventoryFormGuard.reset();
+        location.reload();
+      }catch(error){win.toast(error.message,true);}
     };
   }
   function support(){

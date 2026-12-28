@@ -880,7 +880,7 @@ function getFormData() {
 
 function resetForm() {
   els.productForm.reset();
-  productImageDraft="";renderProductImage();
+  imageSerial++;productImageDraft="";renderProductImage();
   els.productId.value = "";
   els.stock.value = 0;
   els.minStock.value = 2;
@@ -892,15 +892,24 @@ function resetForm() {
   renderCategoryOptions();
 }
 
+function confirmStockReplacement(product,quantity){
+  if(product.stock===quantity)return true;
+  const number=value=>value.toLocaleString('es-PE',{maximumFractionDigits:2});
+  return window.confirm('¿Reemplazar el stock global de «'+product.name+'» ('+product.sku+')?\n\n'+
+    number(product.stock)+' → '+number(quantity)+' unidades\n\nIngresa el total de todas las ubicaciones. Este cambio afecta al producto completo.');
+}
+
 async function saveProduct(event) {
   event.preventDefault();
-  if (submitting) return;
+  if (submitting||els.saveProduct.disabled) return;
+  const fields=getFormData();
+  if(els.productId.value&&!confirmStockReplacement({stock:editExpectedStock,name:fields.name,sku:fields.sku},fields.stock))return;
   submitting = true;
   els.saveProduct.disabled = true;
   els.productForm.inert = true;
   try {
     const id = els.productId.value;
-    const result = await api(id ? `/api/products/${encodeURIComponent(id)}` : "/api/products", id ? "PUT" : "POST", getFormData());
+    const result = await api(id ? `/api/products/${encodeURIComponent(id)}` : "/api/products", id ? "PUT" : "POST", fields);
     closeWindows({saved:true});
     await refreshState(true).catch(() => {});
     if (!productManager.classList.contains('hidden')) {
@@ -925,7 +934,7 @@ function startEdit(id) {
   if (!product) return;
 
   renderCategoryOptions(product.category);
-  productImageDraft=product.image||"";document.getElementById("productImageFile").value="";renderProductImage();
+  imageSerial++;productImageDraft=product.image||"";document.getElementById("productImageFile").value="";renderProductImage();
   editRevision = product.revision;
   editExpectedStock = product.stock;
   els.productId.value = product.id;
@@ -963,6 +972,9 @@ async function deleteProduct(id) {
   try {
     const result=await api(`/api/products/${encodeURIComponent(id)}/delete-challenge`,'POST',{expectedRevision:product.revision});
     if(productRemoval!==request)return;
+    const impact=document.createElement('p');
+    impact.textContent='Stock actual · '+product.stock+' unidades. Se quitarán '+result.placements+' asignaciones de los andamios.';
+    info.append(impact);
     request.token=result.token;document.getElementById('productDeleteCode').textContent=result.code;submit.disabled=false;
     if(!productDeleteWindow.classList.contains('hidden'))document.getElementById('productDeleteInput').focus();
   } catch(error) { if(productRemoval===request)showError(document.getElementById('productDeleteError'),error.message); }
@@ -1686,13 +1698,32 @@ setInterval(() => { if (state.user && !document.hidden && !submitting) refreshSt
 window.addEventListener("focus", () => { if (state.user) refreshState().catch(() => {}); });
 bootInventory();
 
-let productImageDraft='';
+let productImageDraft='',imageSerial=0;
 InventoryFormGuard.value(els.productForm, 'image', () => productImageDraft);
 function renderProductImage(){const box=document.getElementById('productImagePreview');box.replaceChildren();const image=productPhoto({image:productImageDraft,name:'Vista previa'});if(image)box.append(image);else box.textContent='Sin imagen';document.getElementById('productImageRemove').disabled=!productImageDraft;}
-document.getElementById('productImageRemove').onclick=()=>{productImageDraft='';document.getElementById('productImageFile').value='';renderProductImage();};
+document.getElementById('productImageRemove').onclick=()=>{imageSerial++;els.saveProduct.disabled=false;productImageDraft='';document.getElementById('productImageFile').value='';renderProductImage();};
 document.getElementById('productImageFile').onchange=async e=>{
- const file=e.target.files[0];if(!file)return;const done=InventoryFormGuard.beginWork();els.saveProduct.disabled=true;
- try{if(file.size>10000000)throw new Error('Usa una imagen de hasta 10 MB.');const bitmap=await createImageBitmap(file);const canvas=document.createElement('canvas');const scale=Math.min(1,640/Math.max(bitmap.width,bitmap.height));canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();const image=canvas.toDataURL('image/jpeg',0.75);if(image.length>350000)throw new Error('La imagen es demasiado detallada. Usa una más pequeña.');productImageDraft=image;renderProductImage();}catch(error){toast(error.message||'No se pudo abrir la imagen.',true);}finally{els.saveProduct.disabled=false;done();}
+ const file=e.target.files[0];if(!file)return;const serial=++imageSerial,done=InventoryFormGuard.beginWork();els.saveProduct.disabled=true;
+ try{
+   if(file.size>10000000)throw new Error('Usa una imagen de hasta 10 MB.');
+   const bitmap=await createImageBitmap(file);
+   if(serial!==imageSerial){bitmap.close();return;}
+   const canvas=document.createElement('canvas');
+   const scale=Math.min(1,640/Math.max(bitmap.width,bitmap.height));
+   canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+   canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+   const ctx=canvas.getContext('2d');
+   ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+   ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+   const image=canvas.toDataURL('image/jpeg',0.75);
+   if(image.length>350000)throw new Error('La imagen es demasiado detallada. Usa una más pequeña.');
+   productImageDraft=image;renderProductImage();
+ }catch(error){
+   if(serial===imageSerial)toast(error.message||'No se pudo abrir la imagen.',true);
+ }finally{
+   if(serial===imageSerial)els.saveProduct.disabled=false;
+   done();
+ }
 };
 // Catalogue convention: the brand precedes the final selling unit. Match full
 // known suffixes, longest first, so compound brands and sizes stay distinct.

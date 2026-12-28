@@ -2,6 +2,9 @@
 (() => {
   'use strict';
   const KEY = 'inventario-hugo-demo-v2';
+  const epochKey=KEY+'-epoch';
+  const epoch=localStorage.getItem(epochKey);
+  window.demoWasReset=()=>localStorage.getItem(epochKey)!==epoch;
   const user = {id:'demo-admin', name:'Eureka Clean', username:'demo', role:'admin', accessRole:'administrator', roleLabel:'Administrador demo'};
   const month = new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Lima',year:'numeric',month:'2-digit'}).format(new Date());
   function seed() { return window.DemoSeed.create(); }
@@ -86,14 +89,15 @@
     if(action==='delete-challenge'&&method==='POST'){
       if(body.expectedRevision!==product.revision)fail('El producto cambió. Actualiza el catálogo.',409);
       const token=crypto.randomUUID(),code=String(Math.floor(100000+Math.random()*900000));
-      challenges.set(id,{token,code,revision:product.revision,expires:Date.now()+300000});
-      return reply({token,code});
+      const placements=db.layout.reduce((n,w)=>n+w.spaces.reduce((count,s)=>count+s.products.filter(p=>p.productId===id).length,0),0);
+      challenges.set(id,{token,code,revision:product.revision,layoutRevision:db.revision,expires:Date.now()+300000});
+      return reply({token,code,placements});
     }
     const removing=method==='DELETE'&&!action;
     if(removing||action==='delete-verify'&&method==='POST'){
       const check=challenges.get(id);
-      if(!check||check.token!==body.token||check.expires<Date.now()||check.revision!==product.revision)
-        fail('La confirmación venció o cambió el producto. Vuelve a iniciar el retiro.',409);
+      if(!check||check.token!==body.token||check.expires<Date.now()||check.revision!==product.revision||check.layoutRevision!==db.revision)
+        fail('La confirmación venció o cambiaron el producto o sus ubicaciones. Vuelve a iniciar el retiro.',409);
       if(!removing){
         if(check.code!==body.code)fail('Código incorrecto.');
         check.verified=true;
@@ -120,6 +124,8 @@
     }
     let changed=false;
     for(const w of db.layout)for(const space of w.spaces){
+      if(removing&&!space.levels&&space.products.some(p=>p.productId===id))
+        space.levels=[...new Set(space.products.map(p=>String(p.level)))];
       space.products=space.products.filter(item=>{
         if(item.productId!==id)return true;
         if(removing||item.sku!==product.sku||item.name!==product.name)changed=true;
@@ -152,6 +158,18 @@
     if(path==='/api/login'){if(body.username!=='demo'||body.password!=='demo')return reply({error:'Acceso demo: usuario demo y contraseña demo.'},401);sessionStorage.removeItem('demo-logged-out');return reply({user});}
     if(sessionStorage.getItem('demo-logged-out'))return reply({error:'Inicia sesión con demo / demo.'},401);
     if(path==='/api/session')return reply({user});
+    if(method!=='GET'&&window.demoWasReset())fail('Se restableció la demo en otra pestaña. Recarga antes de guardar.',409);
+    if(path==='/api/reset'&&method==='POST'){
+      if(body.confirm!=='RESTABLECER')fail('Confirma el restablecimiento de los datos.');
+      // Invalida las ediciones abiertas aunque las revisiones iniciales vuelvan a coincidir.
+      localStorage.setItem(epochKey,crypto.randomUUID());
+      const prefix='inventory-structure-draft-v1-'+user.id;
+      for(const key of Object.keys(localStorage)){
+        if(key===KEY||key==='hugo.shortcuts.v1'||key===prefix||key.startsWith(prefix+':'))localStorage.removeItem(key);
+      }
+      challenges.clear();
+      return reply({ok:true});
+    }
     const db=read();
     if(path==='/api/catalog')return reply({products:db.products,layout:db.layout,empresas:db.empresas,history:db.history,version:db.version});
     if(path==='/api/state')return reply(window.DemoSeed.state(db,month));

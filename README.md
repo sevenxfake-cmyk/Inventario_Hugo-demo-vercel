@@ -1,4 +1,4 @@
-# Inventario Hugo
+# Inventario Eureka Clean
 
 Demo web de inventario para computadora y celular. El inicio muestra el catálogo actual, las unidades en stock, los almacenes y los productos que requieren reposición.
 
@@ -9,9 +9,13 @@ Demo web de inventario para computadora y celular. El inicio muestra el catálog
 - **Búsqueda rápida** se abre con la lupa o con Ctrl + K. Busca por código o nombre, y pulsa Entrar para consultar el primer resultado.
 - **Existencias** muestra una fila por producto. Puedes filtrar por categoría, ubicación o disponibilidad y descargar el resultado en CSV. El stock es global y se suma una sola vez por producto. El filtro de almacén identifica los productos ubicados allí y no calcula saldos locales.
 - **Movimientos** registra entradas, salidas y conteos físicos individuales. Una entrada suma, una salida resta y un conteo sustituye el stock global por el total contado. Se admite cero en el conteo y hasta dos decimales. Se conserva el saldo anterior y el nuevo.
-- **Almacenes** organiza empresas, almacenes, andamios y niveles. Guarda la estructura para aplicar los cambios. La descarga CSV permite imprimir una hoja de conteo en blanco.
+- **Almacenes** organiza empresas, almacenes, andamios y niveles. Guarda la estructura para aplicar los cambios. Cada andamio permite descargar un Excel de conteo con sus niveles y cantidades en blanco. El CSV cubre el almacén completo. Eliminar andamios o almacenes requiere confirmación y se puede deshacer antes de guardar.
 - **Analítica e Inventarios anteriores** permiten revisar los cierres por período, empresa, almacén y producto. Los reportes descargan la vista filtrada en CSV. Un conteo de cero cuenta como realizado.
-- **Configuración** permite cambiar de tema y restablecer los datos de la demo. El restablecimiento descarta los cambios locales.
+- **Configuración** permite cambiar de tema y restablecer los datos de la demo. El restablecimiento requiere escribir `RESTABLECER` y descarta los cambios locales de todas las pestañas. Vuelve a cargar las demás pestañas antes de editar.
+
+## Borradores de almacén
+
+Cada pestaña guarda un respaldo independiente en el navegador mientras haya espacio disponible. Al abrir Almacenes puedes recuperar una copia compatible, descargarla en JSON o consultar la estructura guardada. Si se guardó otra versión, la app bloquea la sobrescritura. El JSON sirve de referencia para revisar los cambios pendientes y no se importa automáticamente.
 
 ## Datos y alcance
 

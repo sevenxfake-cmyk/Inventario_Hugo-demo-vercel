@@ -53,6 +53,6 @@ server.listen(0,'127.0.0.1',async()=>{
     const result=await page.evaluate(()=>JSON.parse(document.body.dataset.qa));console.log(JSON.stringify(result));
     fs.mkdirSync(path.join(root,'test-results'),{recursive:true});await page.screenshot({path:path.join(root,'test-results','demo.png')});
     if(!result.ok)process.exitCode=1;
-    else await require('./workspace.cjs')(browser,page.url());
+    else {await require('./workspace.cjs')(browser,page.url());await require('./safety.cjs')(browser,page.url());}
   }catch(error){console.error(error);process.exitCode=1;}finally{await browser?.close();server.close();}
 });
