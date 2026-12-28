@@ -1,31 +1,27 @@
-﻿# Inventario Hugo — demo web
+# Inventario Hugo
 
-Copia del catálogo y de la interfaz de Inventario, preparada para GitHub y Vercel.
+Demo web de inventario para computadora y celular. El inicio muestra el catálogo actual, las unidades en stock, los almacenes y los productos que requieren reposición.
 
-- **2.278 productos** del catálogo original: nombres, códigos, categorías, marcas y precios.
-- **2.176 imágenes originales**, copiadas sin modificar a `assets/products/`. Los otros 102 productos no tienen foto en el catálogo de origen.
-- Las existencias son ficticias: no representan el stock real.
-- 2 empresas de ejemplo, 4 almacenes y 12 andamios. Todos los productos están distribuidos en 3 niveles por andamio.
-- Inventarios **ficticios y cerrados** de septiembre y octubre de 2026. Cada mes tiene 2.278 registros con cantidades y responsables inventados.
-- Los históricos se conservan separados de las modificaciones del editor actual.
-- Consulta en Gestión, Reportes → Inventarios anteriores o Informe mensual y analítica. La analítica exporta CSV; Excel requiere el servidor de escritorio.
-- Inicio automático como administrador demo. Acceso: **demo / demo**.
-- Las ediciones se guardan solo en el navegador. No hay autenticación real ni sincronización entre equipos.
-- **Restablecer demo** recupera los ejemplos iniciales. Esta versión utiliza un almacenamiento separado de la demo anterior de 36 productos.
+## Cómo usar la demo
 
-No incluye la base SQLite, credenciales, usuarios reales, movimientos reales, ejecutables ni perfiles de navegador.
+- **Inicio** permite cambiar la medida del gráfico entre unidades y productos. La distribución por almacén muestra asignaciones a niveles. Un producto puede tener varias ubicaciones.
+- **Productos** permite crear, editar o retirar un artículo. Si no indicas un código al crear el producto, se asigna uno automáticamente. El retiro requiere dos confirmaciones y conserva el historial.
+- **Existencias** muestra una fila por producto. Puedes filtrar por categoría, ubicación o disponibilidad y descargar el resultado en CSV. El stock es global y se suma una sola vez por producto. El filtro de almacén identifica los productos ubicados allí y no calcula saldos locales.
+- **Movimientos** registra entradas, salidas y conteos físicos individuales. Una entrada suma, una salida resta y un conteo sustituye el stock global por el total contado. Se admite cero en el conteo y hasta dos decimales. Se conserva el saldo anterior y el nuevo.
+- **Almacenes** organiza empresas, almacenes, andamios y niveles. Guarda la estructura para aplicar los cambios. La descarga CSV permite imprimir una hoja de conteo en blanco.
+- **Analítica e Inventarios anteriores** permiten revisar los cierres por período, empresa, almacén y producto. Los reportes descargan la vista filtrada en CSV. Un conteo de cero cuenta como realizado.
+- **Configuración** permite cambiar de tema y restablecer los datos de la demo. El restablecimiento descarta los cambios locales.
 
-## Datos
+## Datos y alcance
 
-- `demo-catalog.js`: catálogo copiado con existencias ficticias.
-- `demo-seed.js`: estructura e inventarios reproducibles de septiembre y octubre.
-- `demo-api.js`: API local de demostración.
-- `assets/products/`: imágenes originales (aproximadamente 916 MB).
+El catálogo inicial contiene 2.278 productos y 2.176 fotos originales. Las cantidades, los responsables, las dos empresas y las ubicaciones son ficticios. Hay cuatro almacenes y doce andamios de tres niveles. Los inventarios cerrados de septiembre y octubre de 2026 contienen 2.278 registros cada uno y permanecen independientes de las ediciones actuales.
 
-## Publicación
+El inicio es automático con el usuario de demostración `demo` y contraseña `demo`. Los datos se guardan en el navegador bajo la misma clave de la versión anterior. Borrar los datos del sitio elimina los cambios. No hay autenticación real, sincronización entre equipos ni servidor de escritorio. No se incluye la base SQLite ni datos operativos.
 
-Proyecto Vercel `inventario-hugo-demo-vercel`, preset **Other**, sin build y salida `.`. Los archivos privados y herramientas de prueba se excluyen mediante `.vercelignore`.
+## Desarrollo y pruebas
 
-## Verificación
+Sirve la raíz del proyecto con un servidor HTTP local, por ejemplo `python -m http.server 8080`, y abre [localhost](http://localhost:8080/). No se necesita compilación. En Vercel se utiliza el proyecto `inventario-hugo-demo-vercel`, preset Other, salida en la raíz. Las herramientas de prueba se excluyen con `.vercelignore`.
 
-Ejecutar `npm ci` y `npm test`. Utiliza Chrome instalado en Windows. Comprueba catálogo, fotos, históricos, comparación mensual, edición y persistencia sin modificar datos del servidor de escritorio.
+Ejecuta `npm ci` y `npm test` con Google Chrome instalado o define `CHROME_PATH` con la ruta del ejecutable Chromium. Las pruebas abren contextos aislados de Playwright, verifican el catálogo, el guardado y los históricos, simulan dos pestañas escribiendo a la vez y recorren las pantallas en móvil.
+
+La tipografía Inter se sirve localmente con su [licencia OFL](assets/inter-license.txt).

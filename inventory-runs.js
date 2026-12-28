@@ -1640,13 +1640,12 @@ window.InventoryRuns = (() => {
   const undoSpace=button('Deshacer eliminación',undoEditorSpace,'ghost-button hidden');undoSpace.id='editorUndoSpace';$('warehouseEditorSave').before(undoSpace);
   undoSpace.dataset.actionTone='neutral';
   function structureDownloadButton(warehouse){
-    const download=button('Descargar estructura (Excel)',async()=>{
+    const download=button('Descargar estructura (CSV)',()=>{
       download.disabled=true;
       try{
-        const result=await api('/api/inventories/layout-export','POST',{warehouse});
-        const bytes=Uint8Array.from(atob(result.xlsx),c=>c.charCodeAt(0));
-        const url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
-        const link=document.createElement('a');link.href=url;link.download=result.filename;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+        const codes=new Map(state.products.map(p=>[p.id,p.sku]));
+        const rows=warehouse.spaces.flatMap(space=>space.products.map(p=>[warehouse.name,space.name,p.level,codes.get(p.productId)||'',p.name,'']));
+        window.parent.exportInventoryCSV('estructura',['Almacén','Andamio','Nivel','Código','Producto','Cantidad'],rows);
         toast('Estructura descargada con cantidades en blanco.');
       }catch(error){toast(error.message||'No se pudo descargar la estructura.');}
       finally{download.disabled=false;}
@@ -1713,7 +1712,7 @@ window.InventoryRuns = (() => {
         const actions=node('div',undefined,'editor-warehouse-actions');
         actions.append(
           warehouseIconButton(button('',()=>openWarehouseDialog(warehouse),'ghost-button'),'Editar nombre e imagen','<path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15Z"/>'),
-          warehouseIconButton(structureDownloadButton(warehouse),'Descargar estructura (Excel)','<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>')
+          warehouseIconButton(structureDownloadButton(warehouse),'Descargar estructura (CSV)','<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>')
         );
         tile.append(choice,actions);grid.append(tile);
       });
@@ -1827,7 +1826,7 @@ window.InventoryRuns = (() => {
     try{editorView=localStorage.getItem('inventory-editor-view')==='list'?'list':'cards';}catch{}
     close();setSidebar(false);editor.classList.remove('hidden');
     document.querySelectorAll('.side-nav a').forEach(link=>{const active=link.id==='openWarehouseEditor';link.classList.toggle('active',active);if(active)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
-    $('warehouseEditorMonth').textContent='Guarda la estructura aquí. En Gestión podrás usarla al abrir un inventario con Boceto nuevo. Los cambios se reflejan en el inventario abierto y en los celulares conectados.';
+    $('warehouseEditorMonth').textContent='Los cambios de ubicación no modifican el stock global ni los inventarios cerrados.';
     $('warehouseEditorCatalog').replaceChildren(...state.products.map(p=>new Option(p.name,p.name)));
     $('warehouseEditorError').classList.add('hidden');editorWarehouse=null;
     if(editorIsDirty()){renderEditor();return;}
@@ -1846,7 +1845,7 @@ window.InventoryRuns = (() => {
       renderEditor();
     }catch(error){showError($('warehouseEditorError'),error.message);}finally{$('warehouseEditorAdd').disabled=$('warehouseEditorSave').disabled;}
   }
-  $('warehouseEditorClose').onclick=()=>{if(editorSpace!==null)showEditorSpace(null);else if(editorWarehouse!==null)showEditorWarehouse(null);else open();};
+  $('warehouseEditorClose').onclick=()=>{if(editorSpace!==null)showEditorSpace(null);else if(editorWarehouse!==null)showEditorWarehouse(null);else document.querySelector('[data-workspace=home]').click();};
   $('warehouseEditorAdd').onclick=()=>{if(editorCompany)openWarehouseDialog(null);};
   $('runsMode').onchange=updateCreateMonth;
   async function saveEditorStructure(){
@@ -1862,7 +1861,8 @@ window.InventoryRuns = (() => {
         return {empresa_id:w.empresa_id,name,image:w.image||'',spaces:w.spaces.map((s,si)=>{
           const spaceName=s.name.trim();
           if(!spaceName||spaceName.length>100)throw new Error(`Revisa el nombre del espacio ${si+1} de «${name}»: escribe entre 1 y 100 caracteres.`);
-          const products=s.products.filter(p=>p.productId||p.name.trim()).map((p,pi)=>{
+          if(s.products.some(p=>!p.productId&&!p.name.trim()))throw new Error('Selecciona el producto pendiente de «'+spaceName+'» o quita la fila vacía.');
+          const products=s.products.map((p,pi)=>{
             const title=p.name.trim(),level=p.level.trim();
             if(!title||title.length>200)throw new Error(`Revisa el nombre del producto ${pi+1} en «${name} / ${spaceName}»: escribe entre 1 y 200 caracteres.`);
             if(!level||level.length>40)throw new Error(`Completa el nivel de «${title}» en «${name} / ${spaceName}» (máximo 40 caracteres).`);
@@ -1873,7 +1873,7 @@ window.InventoryRuns = (() => {
       });
       const saved=await api('/api/inventories/layout','POST',{layout,empresas:companyDraft,expectedRevision:layoutRevision});checkEditorResponse(saved);
       saved.layout.forEach((warehouse,wi)=>warehouse.spaces.forEach((space,si)=>{const previous=warehouseDraft[wi]?.spaces[si],open=previous&&editorOpenLevels.get(previous);if(open)editorOpenLevels.set(space,new Set(open));}));
-      layoutRevision=saved.revision;warehouseDraft=saved.layout;companyDraft=saved.empresas;editorSavedDraft=editorSnapshot();editorDeleted.length=0;renderEditor();toast('Estructura guardada. Puedes abrir el inventario desde Gestión.');
+      layoutRevision=saved.revision;warehouseDraft=saved.layout;companyDraft=saved.empresas;editorSavedDraft=editorSnapshot();editorDeleted.length=0;renderEditor();toast('Estructura guardada en este navegador.');
       return true;
     }catch(error){showError($('warehouseEditorError'),error.message);return false;}finally{editorSaving=false;b.disabled=false;$('warehouseEditorBody').inert=false;$('warehouseEditorClose').disabled=false;}
   }

@@ -1,6 +1,6 @@
 const PAGE_SIZE = 8;
 const state = { products: [], history: [], counts: [], month: '', currentMonth: '', user: null, version: -1, filter: "all", search: "", categoryFilter: "all", page: 1 };
-let editExpectedStock = null;
+let editExpectedStock = null, editRevision = null;
 let toastTimer;
 let refreshPending = null;
 let returnFocus = null;
@@ -326,11 +326,11 @@ function getStatus(product) {
 }
 
 function getLastProductHistory(product) {
-  return state.history.find((item) => item.sku === product.sku || item.productId === product.id);
+  return state.history.find((item) => item.productId ? item.productId === product.id : item.sku === product.sku);
 }
 
 function getProductHistory(product) {
-  return state.history.filter((item) => item.sku === product.sku || item.productId === product.id);
+  return state.history.filter((item) => item.productId ? item.productId === product.id : item.sku === product.sku);
 }
 
 function getFilteredProducts() {
@@ -875,7 +875,7 @@ function getFormData() {
   const chosenCategory = els.category.value === '__new_category__' ? document.getElementById('newCategory').value.trim() : els.category.value;
   const category = state.products.find(p => p.category?.toLocaleLowerCase('es') === chosenCategory.toLocaleLowerCase('es'))?.category || chosenCategory;
   return { image: productImageDraft, name: els.name.value.trim(), category, stock: Number(els.stock.value),
-    minStock: Number(els.minStock.value), price: Number(els.price.value), sku: els.sku.value.trim().toUpperCase(), expectedStock: editExpectedStock };
+    minStock: Number(els.minStock.value), price: Number(els.price.value), sku: els.sku.value.trim().toUpperCase(), expectedStock: editExpectedStock, expectedRevision: editRevision };
 }
 
 function resetForm() {
@@ -886,7 +886,7 @@ function resetForm() {
   els.minStock.value = 2;
   els.price.value = 0;
   els.category.value = "";
-  editExpectedStock = null;
+  editExpectedStock = editRevision = null;
   els.formTitle.textContent = "Nuevo producto";
   els.saveProduct.textContent = "Guardar producto";
   renderCategoryOptions();
@@ -903,6 +903,11 @@ async function saveProduct(event) {
     const result = await api(id ? `/api/products/${encodeURIComponent(id)}` : "/api/products", id ? "PUT" : "POST", getFormData());
     closeWindows({saved:true});
     await refreshState(true).catch(() => {});
+    if (!productManager.classList.contains('hidden')) {
+      document.getElementById('managerClear').click();
+      document.getElementById('managerSearch').value = result.product.sku;
+      renderProductManager();
+    }
     state.search = result.product.sku;
     state.filter = "all";
     state.categoryFilter = "all";
@@ -921,6 +926,7 @@ function startEdit(id) {
 
   renderCategoryOptions(product.category);
   productImageDraft=product.image||"";document.getElementById("productImageFile").value="";renderProductImage();
+  editRevision = product.revision;
   editExpectedStock = product.stock;
   els.productId.value = product.id;
   els.name.value = product.name;
@@ -955,7 +961,7 @@ async function deleteProduct(id) {
   submit.textContent='Verificar código';submit.dataset.actionTone='info';submit.disabled=true;
   openWindow(productDeleteWindow);
   try {
-    const result=await api(`/api/products/${encodeURIComponent(id)}/delete-challenge`,'POST',{});
+    const result=await api(`/api/products/${encodeURIComponent(id)}/delete-challenge`,'POST',{expectedRevision:product.revision});
     if(productRemoval!==request)return;
     request.token=result.token;document.getElementById('productDeleteCode').textContent=result.code;submit.disabled=false;
     if(!productDeleteWindow.classList.contains('hidden'))document.getElementById('productDeleteInput').focus();
@@ -1162,13 +1168,14 @@ async function refreshState(force = false) {
   if (refreshPending) { await refreshPending; if (!force) return; }
   refreshPending = (async () => {
     const userId = state.user?.id;
+    if (!force && (await api("/api/health")).version === state.version) return;
     const data = await api("/api/state");
     if (state.user?.id !== userId) return;
     releaseOnline=true; renderReleaseStatus();
     document.querySelector(".table-live").textContent = "● Inventario sincronizado";
     const nextMonth = data.currentMonth || limaDate(new Date()).slice(0, 7);
     const monthChanged = nextMonth !== state.currentMonth;
-    if (data.version < state.version || (!force && data.version === state.version && !monthChanged)) return;
+    if (!force && data.version === state.version && !monthChanged) return;
     state.products = data.products;
     state.restoreEpoch=data.restoreEpoch??null;state.periods = data.periods || [];state.workingMonth=data.workingMonth||'';
     state.closedComparisons = data.closedComparisons || {};
@@ -1186,6 +1193,7 @@ async function refreshState(force = false) {
     state.currentMonth = nextMonth;
     if(isWorker())state.month=state.workingMonth||nextMonth;
     state.version = data.version;
+    window.dispatchEvent(new CustomEvent("catalog-updated",{detail:data.version}));
     await cacheInventory();
     if (!els.appShell.classList.contains("hidden")) render();
   })();
@@ -1707,7 +1715,7 @@ function createManagerBrandResolver(products){
   };
 }
 const productManager=document.createElement('section');productManager.id='productManager';productManager.className='runs-page hidden';
-productManager.innerHTML=`<div class="window-titlebar"><h1>Listado de Productos</h1><div class="manager-heading-actions"><button id="managerNew" class="primary-button" type="button">+ Nuevo</button><button id="managerFind" class="primary-button" type="button">⌕ Buscar</button><button id="managerBack" class="ghost-button prominent-back" type="button">← Volver</button></div></div>
+productManager.innerHTML=`<div class="window-titlebar"><h1>Productos</h1><div class="manager-heading-actions"><button id="managerNew" class="primary-button" type="button">+ Nuevo producto</button><button id="managerFind" class="primary-button" type="button">⌕ Buscar</button><button id="managerBack" class="ghost-button prominent-back" type="button">← Volver</button></div></div>
   <div class="manager-toolbar">
     <label>Categoría<select id="managerCategory"><option value="">Todas las categorías</option></select></label>
     <label>Marca<select id="managerBrand"><option value="">Todas</option></select></label>
@@ -1803,7 +1811,7 @@ productDeleteWindow.innerHTML=`<div class="window-titlebar"><h2 id="productDelet
   <div id="productDeleteSummary" class="product-delete-summary"></div>
   <form id="productDeleteForm">
     <div id="productDeleteFirst"><p><strong>Paso 1 de 2</strong> · Escribe el código de 6 dígitos:</p><strong id="productDeleteCode" class="run-delete-code"></strong><label>Código de confirmación<input id="productDeleteInput" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="off" required /></label></div>
-    <div id="productDeleteSecond" class="hidden"><p><strong>Paso 2 de 2</strong> · Confirma el retiro</p><p>El producto dejará de aparecer en el catálogo y en las búsquedas para nuevos registros. Los conteos y movimientos anteriores se conservarán.</p></div>
+    <div id="productDeleteSecond" class="hidden"><p><strong>Paso 2 de 2</strong> · Confirma el retiro</p><p>El producto dejará de aparecer en el catálogo y en las búsquedas para nuevos registros. También se quitará de sus ubicaciones actuales. Se conservarán los conteos y movimientos anteriores.</p></div>
     <p id="productDeleteError" class="form-error hidden" role="alert"></p>
     <div class="window-actions"><button id="productDeleteCancel" class="ghost-button" type="button" data-action-tone="neutral">Cancelar</button><button id="productDeleteSubmit" class="primary-button" type="submit" data-action-tone="info">Verificar código</button></div>
   </form>`;

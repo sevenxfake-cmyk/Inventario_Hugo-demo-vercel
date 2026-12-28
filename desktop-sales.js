@@ -4,25 +4,32 @@ function installWorkspace(){
   const nav=panelDoc.querySelector('.side-nav');
   nav.querySelectorAll('a,button').forEach(el=>el.classList.add('legacy-task'));
   const roots=[
-    ['home','Inicio','i-grid','#4b63cd','all'],
-    ['products','Productos','i-box','#008b83','catalog'],
-    ['inventory','Inventario','i-warehouse','#228ce4','all'],
-    ['warehouses','Almacenes','i-warehouse','#397ab0','admin'],
-    ['management','Gestión','i-management','#8060b8','management'],
-    ['analytics','Analítica','i-chart','#137f88','reports'],
-    ['reports','Reportes','i-chart','#83ad37','reports'],
-    ['admin','Administración','i-management','#99a080','admin'],
-    ['settings','Configuración','i-connection','#2ec7b0','admin'],
-    ['support','Ayuda','i-eye','#dc0c66','all']
+    ['home','Inicio','i-grid','all','Principal'],
+    ['products','Productos','i-box','catalog'],
+    ['inventory','Existencias','i-management','all'],
+    ['movements','Movimientos','i-arrows','movements'],
+    ['warehouses','Almacenes','i-warehouse','admin'],
+    ['analytics','Analítica','i-chart','reports','Informes'],
+    ['reports','Inventarios anteriores','i-history','reports'],
+    ['settings','Configuración','i-connection','admin','Preferencias'],
+    ['support','Ayuda','i-eye','all']
   ];
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const icon=(name)=>`<svg class="icon" aria-hidden="true"><use href="#${name}"></use></svg>`;
-  let user=null,scopes=[],selectedScope='',generation=0,activeOwner='home',ownedPage=null,reportRows=[],reportHeaders=[];
+  let user=null,generation=0,activeOwner='home',ownedPage=null;
   const allowed=permission=>permission==='all'||user?.accessRole==='administrator'||(permission!=='admin'&&(user?.permissions||[]).includes(permission));
   const links=new Map();
-  roots.forEach(([key,label,symbol,color,permission])=>{const a=panelDoc.createElement('a');a.hidden=permission!=='all';a.href='#'+key;a.dataset.desktopPage='hub-'+key;a.dataset.workspace=key;a.style.setProperty('--module-color',color);a.innerHTML=icon(symbol)+`<span>${esc(label)}</span>`;nav.append(a);links.set(key,a);});
-  const context=panelDoc.createElement('div');context.className='workspace-company';context.innerHTML='<div><small>EMPRESA</small><strong id="workspaceCompany">Mi empresa</strong></div><div><small>CARGO</small><strong id="workspaceRole">Cuenta de oficina</strong></div><label><small>ALMACÉN</small><select id="workspaceBranch" aria-label="Almacén de trabajo"><option>Sin selección</option></select></label>';
-  panelDoc.querySelector('.workspace-switch').replaceWith(context);context.querySelector('label').remove();
+  roots.forEach(([key,label,symbol,permission,group])=>{
+    if(group){
+      const heading=panelDoc.createElement('h2');
+      heading.className='rail-group';heading.textContent=group;nav.append(heading);
+    }
+    const a=panelDoc.createElement('a');
+    a.hidden=permission!=='all';a.href='#'+key;a.dataset.desktopPage='hub-'+key;
+    a.dataset.workspace=key;a.innerHTML=icon(symbol)+`<span>${esc(label)}</span>`;
+    nav.append(a);links.set(key,a);
+  });
+  panelDoc.querySelector('.workspace-switch').hidden=true;
   const section=panelDoc.createElement('section');section.id='workspacePage';section.hidden=true;
   section.innerHTML='<div class="workspace-path"><strong id="workspaceTitle" tabindex="-1"></strong><span id="workspaceSubtitle"></span></div><div id="workspaceContent"></div><p id="workspaceStatus" role="status"></p>';
   $('desktopSettings').append(section);
@@ -57,37 +64,18 @@ function installWorkspace(){
   const title=key=>roots.find(r=>r[0]===key)?.[1]||key;
   function closeHome(){if($('desktopHome'))$('desktopHome').hidden=true;panelDoc.body.classList.remove('desktop-home-open');}
   function legacy(id,owner){activeOwner=owner;ownedPage=null;closeHome();showPage(null);const target=$(id)||panelDoc.querySelector(id);if(target)target.click();syncWorkspaceNavigation();}
-  function go(key){closeHome();showPage('hub-'+key);}
+  function go(key){links.get(key)?.click();}
   window.syncWorkspaceNavigation=()=>{
     let owner=currentPage?.startsWith('hub-')?currentPage.slice(4).split('/')[0]:currentPage===ownedPage?activeOwner:currentPage==='sales'?'sales':currentPage==='movements'?'inventory':currentPage?.startsWith('erp-')?({overview:'home',contacts:'contacts',purchases:'purchases',orders:'sales',stock:'inventory',finance:'finance',accounting:'finance',sunat:'settings'}[currentPage.slice(4)]||activeOwner):currentPage?'settings':activeOwner;
     links.forEach((link,key)=>{link.classList.toggle('active',key===owner);if(key===owner)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
-    const crumb=panelDoc.querySelector('.breadcrumb strong');if(currentPage?.startsWith('hub-')&&crumb)crumb.textContent=title(owner);
+    const crumb=panelDoc.querySelector('.breadcrumb strong');if(crumb&&links.has(owner))crumb.textContent=title(owner);
   };
-  const tile=(label,symbol,action,note='',disabled=false)=>({label,symbol,action,note,disabled});
-  function cards(items,two=false,numbered=false){$('workspaceContent').innerHTML=`<div class="workspace-cards ${two?'two-columns':''}">${items.map((item,i)=>`<button type="button" class="workspace-tile" data-tile="${i}" style="--tile-color:${['#d09b19','#4b6ccb','#13a38b','#c55e76'][i%4]}" ${item.disabled?'data-unavailable="true" title="Ver requisitos pendientes"':''}>${numbered?`<span class="tile-number">${i+1}</span>`:''}${icon(item.symbol)}<strong>${esc(item.label)}</strong>${item.note?`<small>${esc(item.note)}</small>`:''}</button>`).join('')}</div>`;$('workspaceContent').querySelectorAll('[data-tile]').forEach(b=>b.onclick=()=>items[Number(b.dataset.tile)].action());}
-  function unavailable(name,message){$('workspaceContent').innerHTML=`<div class="workspace-panel"><header class="workspace-panel-header"><h2>${esc(name)}</h2><button id="workspaceBack" class="ghost-button">Volver</button></header><div class="workspace-panel-body"><p class="workspace-notice">${esc(message)}</p><button class="ghost-button" disabled>No disponible</button></div></div>`;$('workspaceBack').onclick=()=>go(activeOwner);}
   function table(headers,rows){return `<div class="workspace-table-wrap"><table class="workspace-table"><thead><tr>${headers.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.map(row=>'<tr>'+row.map(v=>`<td>${esc(v)}</td>`).join('')+'</tr>').join(''):`<tr data-empty><td class="empty" colspan="${headers.length}">No hay información registrada</td></tr>`}</tbody></table></div>`;}
-  function exportCSV(name,headers,rows){const csv=value=>'"'+String(value??'').replace(/^[=+@-]/,"'$&").replace(/"/g,'""')+'"';const url=URL.createObjectURL(new Blob(['\ufeff'+[headers,...rows].map(r=>r.map(csv).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=panelDoc.createElement('a');a.href=url;a.download=name+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  function exportCSV(name,headers,rows){const csv=value=>'"'+String(value??'').replace(/^\s*[=+@-]/,"'$&").replace(/"/g,'""')+'"';const url=URL.createObjectURL(new Blob(['\ufeff'+[headers,...rows].map(r=>r.map(csv).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=panelDoc.createElement('a');a.href=url;a.download=name+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   const paginated=new WeakSet();
-  function paginate(container){container.querySelectorAll('table').forEach(table=>{if(paginated.has(table))return;paginated.add(table);let rows=[...table.querySelectorAll('tbody tr:not([data-empty])')],page=0,size=15;const bar=panelDoc.createElement('div');bar.className='workspace-pagination';bar.innerHTML='<label>Registros por página <select aria-label="Registros por página"><option>15</option><option>25</option><option>50</option></select></label><span></span><button aria-label="Primera página">|‹</button><button aria-label="Página anterior">‹</button><button aria-label="Página siguiente">›</button><button aria-label="Última página">›|</button>';table.parentElement.after(bar);const buttons=[...bar.querySelectorAll('button')];function draw(){const pages=Math.max(1,Math.ceil(rows.length/size));page=Math.min(page,pages-1);rows.forEach((r,i)=>r.hidden=i<page*size||i>=(page+1)*size);bar.querySelector('span').textContent=`${rows.length} registros · Página ${page+1} de ${pages}`;buttons[0].disabled=buttons[1].disabled=page===0;buttons[2].disabled=buttons[3].disabled=page===pages-1;}bar.querySelector('select').onchange=e=>{size=Number(e.target.value);page=0;draw();};buttons.forEach((b,i)=>b.onclick=()=>{page=i===0?0:i===1?page-1:i===2?page+1:Math.max(0,Math.ceil(rows.length/size)-1);draw();});table.querySelectorAll('th').forEach((th,index)=>{if(th.textContent==='Acciones')return;th.tabIndex=0;th.title='Ordenar por '+th.textContent;let ascending=true;const sort=()=>{rows.sort((a,b)=>a.children[index].textContent.localeCompare(b.children[index].textContent,'es',{numeric:true})*(ascending?1:-1));table.querySelectorAll('th').forEach(h=>h.removeAttribute('aria-sort'));th.setAttribute('aria-sort',ascending?'ascending':'descending');ascending=!ascending;rows.forEach(r=>table.tBodies[0].append(r));page=0;draw();};th.onclick=sort;th.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();sort();}};});draw();});}
-  // Keep the original account actions and permission checks; only group their presentation.
-  const personnel=$('workersWindow'),personnelHeader=personnel.querySelector('.window-titlebar');
-  const personnelActions=panelDoc.createElement('div');personnelActions.className='workspace-buttons';
-  personnelActions.innerHTML='<button type="button" id="workspaceWorkersExport" class="ghost-button">Exportar</button><button type="button" id="workspaceWorkerNew" class="primary-button">+ Nuevo</button>';
-  personnelHeader.insertBefore(personnelActions,$('closeWorkers'));
-  const personnelSearch=panelDoc.createElement('input');personnelSearch.type='search';personnelSearch.id='workspaceWorkerSearch';personnelSearch.placeholder='Buscar personal';personnelSearch.setAttribute('aria-label','Buscar personal');
-  personnel.querySelector('.team-directory-heading').after(personnelSearch);
-  $('workspaceWorkerNew').onclick=()=>{personnel.classList.add('workspace-create-worker');$('workerName').focus();};
-  const filterWorkers=()=>{const q=personnelSearch.value.toLowerCase();$('workersList').querySelectorAll('.worker-item').forEach(r=>r.hidden=!r.querySelector('.team-identity').textContent.toLowerCase().includes(q));};personnelSearch.oninput=filterWorkers;
-  $('workspaceWorkersExport').onclick=()=>exportCSV('Personal',['Nombre','Usuario / rol','Estado'],[...$('workersList').querySelectorAll('.worker-item')].filter(r=>!r.hidden).map(r=>[r.querySelector('.team-identity strong')?.textContent,r.querySelector('.team-identity small')?.textContent,r.querySelector('.team-status')?.textContent]));
-  const personnelStyle=panelDoc.createElement('style');personnelStyle.textContent=`
-    html[data-desktop-theme] body.workspace-organized #workersWindow.personnel-page{margin:24px;width:calc(100% - 48px);padding:0 20px 20px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
-    .workspace-organized #workersWindow .window-titlebar{padding:14px 0;border-bottom:1px solid var(--line);gap:12px}.workspace-organized #workersWindow .window-titlebar h2{margin-right:auto;font-size:16px!important}.workspace-organized #workersWindow .workers-intro{display:none}
-    .workspace-organized #workersWindow .team-layout{display:block}.workspace-organized #workersWindow:not(.workspace-create-worker) #workerForm{display:none}.workspace-organized #workersWindow.workspace-create-worker #workerForm{max-width:640px;margin:20px 0;padding:20px;border:1px solid var(--line);border-radius:8px}
-    .workspace-organized #workersWindow .team-directory{border:0;padding:10px 0;box-shadow:none;background:transparent}.workspace-organized #workspaceWorkerSearch{max-width:350px;margin:8px 0 24px;padding:10px;border:1px solid var(--line);border-radius:6px;color:var(--ink);background:var(--surface)}
-    html[data-desktop-theme] body.workspace-organized #workersList{display:block;overflow:visible}.workspace-organized #workersList .worker-item{display:grid;grid-template-columns:32px minmax(140px,1fr) 100px 48px;gap:12px;align-items:center;padding:15px 8px;margin:0;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;background:transparent}.workspace-organized #workersList .worker-item[hidden]{display:none!important}.workspace-organized #workersList .team-avatar{width:30px;height:30px;font-size:10px}.workspace-organized #workersList .team-identity strong{font-size:12px}.workspace-organized #workersList .team-identity small{font-size:10px}.workspace-organized #workersList .team-status{font-size:10px;padding:3px 7px;justify-self:start}.workspace-row-menu{position:relative;justify-self:end}.workspace-row-menu summary{list-style:none;cursor:pointer;padding:6px 12px;font-size:22px}.workspace-row-menu summary::-webkit-details-marker{display:none}.workspace-row-menu[open] .team-account-actions{position:absolute;right:0;top:36px;z-index:40;display:grid!important;gap:4px;min-width:205px;background:var(--surface);padding:10px;border:1px solid var(--line);border-radius:5px;box-shadow:0 4px 18px #0002}.workspace-row-menu .team-account-actions button{text-align:left;justify-content:start;width:100%;font-size:12px}.workspace-organized #workersList :is(.team-access-editor,.worker-delete-confirm){grid-column:1/-1}
-  `;panelDoc.head.append(personnelStyle);
-  new MutationObserver(()=>{$('workersList').querySelectorAll('.worker-item>.team-account-actions').forEach(actions=>{const menu=panelDoc.createElement('details');menu.className='workspace-row-menu';const summary=panelDoc.createElement('summary');summary.textContent='⋮';summary.setAttribute('aria-label','Acciones del personal');actions.before(menu);menu.append(summary,actions);menu.addEventListener('click',e=>{if(e.target.closest('button'))menu.open=false;});});filterWorkers();}).observe($('workersList'),{childList:true,subtree:true});
+  function paginate(container){container.querySelectorAll('table').forEach(table=>{if(paginated.has(table))return;paginated.add(table);let rows=[...table.querySelectorAll('tbody tr:not([data-empty])')],page=0,size=15;const bar=panelDoc.createElement('div');bar.className='workspace-pagination';bar.innerHTML='<label>Registros por página <select aria-label="Registros por página"><option>15</option><option>25</option><option>50</option></select></label><span></span><button aria-label="Primera página">|‹</button><button aria-label="Página anterior">‹</button><button aria-label="Página siguiente">›</button><button aria-label="Última página">›|</button>';table.parentElement.after(bar);const buttons=[...bar.querySelectorAll('button')];function draw(){const pages=Math.max(1,Math.ceil(rows.length/size));page=Math.min(page,pages-1);rows.forEach((r,i)=>r.hidden=i<page*size||i>=(page+1)*size);bar.querySelector('span').textContent=`${rows.length} ${rows.length===1?'registro':'registros'} · Página ${page+1} de ${pages}`;buttons[0].disabled=buttons[1].disabled=page===0;buttons[2].disabled=buttons[3].disabled=page===pages-1;}bar.querySelector('select').onchange=e=>{size=Number(e.target.value);page=0;draw();};buttons.forEach((b,i)=>b.onclick=()=>{page=i===0?0:i===1?page-1:i===2?page+1:Math.max(0,Math.ceil(rows.length/size)-1);draw();});table.querySelectorAll('th').forEach((th,index)=>{if(th.textContent==='Acciones')return;th.tabIndex=0;th.title='Ordenar por '+th.textContent;let ascending=true;const sort=()=>{rows.sort((a,b)=>a.children[index].textContent.localeCompare(b.children[index].textContent,'es',{numeric:true})*(ascending?1:-1));table.querySelectorAll('th').forEach(h=>h.removeAttribute('aria-sort'));th.setAttribute('aria-sort',ascending?'ascending':'descending');ascending=!ascending;rows.forEach(r=>table.tBodies[0].append(r));page=0;draw();};th.onclick=sort;th.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();sort();}};});draw();});}
+  window.exportInventoryCSV=exportCSV;
+  const web=installWebInventory({esc,icon,exportCSV,table,paginate,go});
   // Desktop-only reporting: reads each inventory independently of the working month.
   const analysisStyle=panelDoc.createElement('style');
   analysisStyle.textContent=`
@@ -130,7 +118,7 @@ function installWorkspace(){
         </form></div></div>
         <p id="analysisMessage" role="status" class="workspace-note"></p><div id="analysisMetrics" class="analysis-metrics"></div>
         <div class="analysis-tabs" role="tablist" aria-label="Vistas del informe">${[['summary','Resumen mensual'],['inventories','Inventarios'],['products','Detalle de productos']].map(([id,label])=>`<button type="button" role="tab" id="analysis-tab-${id}" aria-controls="analysisResults" data-analysis-tab="${id}" aria-selected="${tab===id}">${label}</button>`).join('')}</div>
-        <div id="analysisResults" role="tabpanel"></div><p class="workspace-note">El avance mide registros contados sobre registros preparados; un cero registrado sí cuenta como completado. Los pendientes no se convierten en cero. Las cantidades de distintos meses se presentan por separado y no representan el stock actual. Los productos retirados se excluyen.</p>
+        <div id="analysisResults" role="tabpanel"></div><p class="workspace-note">El avance mide registros contados sobre registros preparados; un cero registrado sí cuenta como completado. Los pendientes no se convierten en cero. Las cantidades de distintos meses se presentan por separado y no representan el stock actual. Cada cierre conserva su propio catálogo.</p>
       </section>`;
       const companyNames=new Map();
       for(const run of all)for(const company of run.empresas||[])companyNames.set(company.id,company.name);
@@ -144,6 +132,11 @@ function installWorkspace(){
         if(items.has(selected))$('analysisWarehouse').value=selected;
       }
       warehouses();$('analysisCompany').onchange=warehouses;
+      $('analysisFilters').addEventListener('input',()=>{
+        loadVersion++;
+        $('analysisExport').disabled=true;
+        $('analysisMessage').textContent='Aplica los filtros para actualizar el informe y la descarga.';
+      });
       $('analysisReload').onclick=()=>inventoryAnalysis(++generation,archive);
       $('analysisClear').onclick=()=>{$('analysisFilters').reset();warehouses();render();};
       $('analysisFilters').onsubmit=e=>{e.preventDefault();render();};
@@ -171,17 +164,19 @@ function installWorkspace(){
             records.push(...rows);groups.push({run,rows,total:rows.length,counted:rows.filter(item=>item.row.quantity!==null&&item.row.quantity!==undefined).length});
           }
           const counted=records.filter(item=>item.row.quantity!==null&&item.row.quantity!==undefined).length;
-          const metrics=[['Inventarios consultados',groups.length,'Según los filtros aplicados'],['Registros contados',counted,'De '+number(records.length)+' registros'],['Pendientes de conteo',records.length-counted,'Cantidades aún sin registrar'],['Avance',records.length?Math.round(counted/records.length*100)+'%':'—','No equivale a cobertura del almacén']];
-          $('analysisMetrics').innerHTML=metrics.map(([label,value,note])=>`<article class="analysis-metric"><span>${label}</span><strong>${esc(value)}</strong><small>${esc(note)}</small></article>`).join('');
+          const metrics=[['Inventarios consultados',groups.length,'Según los filtros aplicados'],['Registros contados',counted,'De '+number(records.length)+' registros'],['Pendientes de conteo',records.length-counted,'Cantidades aún sin registrar'],['Avance',records.length?Math.round(counted/records.length*100)+'%':'—','Sobre registros preparados']];
+          $('analysisMetrics').innerHTML=metrics.map(([label,value,note])=>`<article class="analysis-metric"><span>${label}</span><strong>${esc(typeof value==='number'?number(value):value)}</strong><small>${esc(note)}</small></article>`).join('');
           host.querySelectorAll('[data-analysis-tab]').forEach(button=>button.setAttribute('aria-selected',String(button.dataset.analysisTab===tab)));
           $('analysisResults').setAttribute('aria-labelledby','analysis-tab-'+tab);
           const pct=(count,total)=>total?Math.round(count/total*100)+'%':'Sin registros';
           let content='';
           if(tab==='summary'){
-            const months=new Map();for(const group of groups){const month=group.run.month||'Sin mes';const value=months.get(month)||{runs:0,total:0,counted:0};value.runs++;value.total+=group.total;value.counted+=group.counted;months.set(month,value);}
+            const months=new Map();for(const group of groups){const month=group.run.month||'Sin mes';const value=months.get(month)||{runs:0,total:0,counted:0,units:0};value.units+=group.rows.reduce((sum,item)=>sum+(item.row.quantity??0),0);value.runs++;value.total+=group.total;value.counted+=group.counted;months.set(month,value);}
             const ordered=[...months].sort(([a],[b])=>a.localeCompare(b));
-            exportHeaders=['Mes','Inventarios','Registros','Contados','Pendientes','Avance'];exportRows=ordered.map(([month,m])=>[month,m.runs,m.total,m.counted,m.total-m.counted,pct(m.counted,m.total)]);
-            content=`<div class="workspace-panel"><header class="workspace-panel-header"><h2>Evolución mensual del conteo</h2></header><div class="workspace-panel-body analysis-chart">${ordered.map(([month,m])=>`<div class="analysis-bar"><span>${esc(month)}</span><div class="analysis-track"><div class="analysis-fill" style="width:${m.total?Math.round(m.counted/m.total*100):0}%"></div></div><span>${number(m.counted)} / ${number(m.total)} · ${pct(m.counted,m.total)}</span></div>`).join('')}</div>${table(exportHeaders,exportRows)}</div>`;
+            exportHeaders=['Mes','Inventarios','Registros','Contados','Pendientes','Avance','Unidades contadas'];
+            exportRows=ordered.map(([month,m])=>[month,m.runs,m.total,m.counted,m.total-m.counted,pct(m.counted,m.total),m.counted?m.units:'']);
+            const maxUnits=Math.max(1,...ordered.map(([,m])=>m.units));
+            content=`<div class="workspace-panel"><header class="workspace-panel-header"><h2>Unidades contadas por mes</h2></header><div class="workspace-panel-body analysis-chart">${ordered.map(([month,m])=>`<div class="analysis-bar"><span>${esc(month)}</span><div class="analysis-track"><div class="analysis-fill" style="width:${m.units/maxUnits*100}%"></div></div><span>${m.counted?number(m.units)+' unidades':'Sin conteos'}</span></div>`).join('')}</div>${table(exportHeaders,exportRows)}</div>`;
           }else if(tab==='inventories'){
             exportHeaders=['Mes','Inventario','Estado','Registros','Contados','Pendientes','Avance'];exportRows=groups.map(g=>[g.run.month||'Sin mes',g.run.title,labels[g.run.status]||g.run.status,g.total,g.counted,g.total-g.counted,pct(g.counted,g.total)]);
             content=table(exportHeaders,exportRows);
@@ -196,16 +191,6 @@ function installWorkspace(){
             $('analysisResults').querySelectorAll('tbody tr').forEach((row,index)=>{
               const group=groups[index],cell=panelDoc.createElement('td'),view=panelDoc.createElement('button');view.className='ghost-button';view.textContent='Ver productos';
               view.onclick=()=>{$('analysisRun').value=group.run.id;tab='products';render();};cell.append(view);row.append(cell);
-              if(group.run.scope==='global'&&group.run.month&&!warehouse&&!search){
-                const excel=panelDoc.createElement('button');excel.className='ghost-button';excel.textContent=company?'Excel de empresa':'Excel mensual';cell.append(excel);
-                excel.onclick=async()=>{excel.disabled=true;try{
-                  const report=await desktopApi('/api/reports/monthly?month='+encodeURIComponent(group.run.month)+'&format=xlsx'+(company?'&companyId='+encodeURIComponent(company):''));
-                  if(!valid())return;
-                  if(!report.xlsx)throw new Error('El servidor no devolvió el archivo Excel.');
-                  const url=URL.createObjectURL(new Blob([Uint8Array.from(atob(report.xlsx),c=>c.charCodeAt(0))],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
-                  const link=panelDoc.createElement('a');link.href=url;link.download='Inventario-'+group.run.month+(company?'-empresa':'')+'.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-                }catch(error){if(valid())$('analysisMessage').textContent='No se pudo descargar el Excel: '+error.message;}finally{excel.disabled=false;}};
-              }
             });
           }
           paginate($('analysisResults'));
@@ -223,37 +208,21 @@ function installWorkspace(){
     $('workspaceStatus').textContent='';$('workspaceContent').replaceChildren();
     $('workspaceTitle').textContent=title(key);$('workspaceSubtitle').textContent='Solo inventario';syncWorkspaceNavigation();
     const root=roots.find(r=>r[0]===key);
-    if(!root||!allowed(root[4])){$('workspaceStatus').textContent='Apartado no disponible para esta cuenta.';return;}
-    const task=(label,symbol,id,permission='all')=>allowed(permission)?tile(label,symbol,()=>legacy(id,key)):null;
-    const show=items=>cards(items.filter(Boolean),true);
-    if(key==='analytics'||key==='reports'&&subpage==='archive'){await inventoryAnalysis(request,key==='reports');return;}
-    if(key==='warehouses'){show([task('Empresas, almacenes y andamios','i-warehouse','openWarehouseEditor','admin'),task('Productos por ubicación','i-box','a[href="#inventoryArea"]'),task('Asignar espacios','i-user','openAssignmentsAdmin','management')]);return;}
-    if(key==='management'){show([task('Inventario actual y seguimiento','i-management','openRunsAdmin','management'),task('Asignar espacios','i-user','openAssignmentsAdmin','management'),task('Revisar pendientes','i-target','showPendingFromSidebar','management'),task('Entradas y salidas durante el conteo','i-arrows','openMovementFromNav','management')]);return;}
-    if(key==='home'){cards(roots.filter(r=>r[0]!=='home'&&allowed(r[4])).map(r=>tile(r[1],r[2],()=>go(r[0]))));return;}
-    if(key==='products'){show([task('Gestor de productos','i-box','openProductManager','catalog'),task('Catálogo y existencias','i-grid','a[href="#inventoryArea"]')]);return;}
-    if(key==='inventory'){show([
-      task('Empresas, almacenes y andamios','i-warehouse','openWarehouseEditor','admin'),
-      task('Productos y categorías','i-box','openProductManager','catalog'),
-      task('Catálogo y conteos','i-box','a[href="#inventoryArea"]'),
-      task('Inventarios físicos / gestión','i-management','openRunsAdmin','management'),
-      task('Asignar espacios','i-user','openAssignmentsAdmin','management'),
-      task('Entradas y salidas durante el conteo','i-arrows','openMovementFromNav','management'),
-      task('Historial de cambios','i-history','openHistoryFromNav','history'),
-      task('Revisar pendientes','i-target','showPendingFromSidebar','management'),
-      task('Personal y permisos','i-user','openWorkers','admin'),
-      allowed('reports')?tile('Informe mensual y analítica','i-chart',()=>go('analytics')):null
-    ]);return;}
-    if(key==='reports'){show([tile('Inventarios anteriores','i-calendar',()=>go('reports/archive'),'Consulta por período, empresa y almacén'),tile('Informe mensual y analítica','i-chart',()=>go('analytics'),'Comparación entre períodos y detalle exportable'),task('Historial de cambios','i-history','openHistoryFromNav','history'),allowed('movements')?tile('Movimientos del inventario','i-arrows',()=>showPage('movements')):null]);return;}
-    if(key==='admin'){show([task('Empresas, almacenes y espacios','i-warehouse','openWarehouseEditor','admin'),task('Personal y permisos','i-user','openWorkers','admin'),task('Productos y categorías','i-box','openProductManager','catalog')]);return;}
-    if(key==='settings'){show([tile('Conexiones y APK','i-connection',()=>showPage('connections')),tile('Verificación de la PC','i-target',()=>showPage('verification')),tile('Actualizaciones','i-history',()=>showPage('updates'))]);return;}
-    if(key==='support')$('workspaceContent').innerHTML='<div class="workspace-help"><details open><summary>Preparar el inventario</summary><p>En Administración configura empresas, almacenes, espacios y personal. En Productos organiza el catálogo. En Inventario crea el inventario físico y asigna los espacios.</p></details><details><summary>Conteo desde el celular</summary><p>Instala la APK incluida y configura la dirección de esta PC. Descarga el catálogo y el inventario antes de trabajar sin conexión. Revisa y confirma la entrega para enviarla a la PC.</p></details><details><summary>Consultar resultados</summary><p>En Inventario revisa los pendientes y el historial. Reportes conserva el informe mensual, la analítica y los movimientos del inventario.</p></details></div>';
+    if(!root||!allowed(root[3])){$('workspaceStatus').textContent='Apartado no disponible para esta cuenta.';return;}
+    if(key==='analytics'||key==='reports'){await inventoryAnalysis(request,key==='reports');return;}
+    if(key==='products'||key==='warehouses'){
+      legacy(key==='products'?'openProductManager':'openWarehouseEditor',key);
+      return;
+    }
+    try{await web.render(key,()=>generation===request&&currentPage==='hub-'+key);}
+    catch(error){if(request===generation)$('workspaceStatus').textContent=error.message;}
   };
   async function session(){try{
     const result=await desktopApi('/api/session');user=result.user;
-    links.forEach((a,key)=>a.hidden=!allowed(roots.find(r=>r[0]===key)[4]));
-    $('workspaceCompany').textContent='Inventario';$('workspaceRole').textContent=user?.roleLabel||'Cuenta de oficina';
+    links.forEach((a,key)=>a.hidden=!allowed(roots.find(r=>r[0]===key)[3]));
+
     if((!currentPage||currentPage==='hub-home')&&!panelDoc.body.classList.contains('worker-mode'))go('home');
-  }catch{}}
+  }catch(error){if(error.status!==401)frame.contentWindow.toast(error.message,true);}}
   new MutationObserver(()=>{if($('appShell').classList.contains('hidden')){user=null;generation++;$('workspaceContent').replaceChildren();}else session();}).observe($('appShell'),{attributes:true,attributeFilter:['class']});
   session();
 }

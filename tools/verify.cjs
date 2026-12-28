@@ -39,19 +39,20 @@ const server=http.createServer((req,res)=>{
   const pathname=new URL(req.url,'http://localhost').pathname;
   const file=path.resolve(root,'.'+(pathname==='/'?'/index.html':pathname));
   if(!file.startsWith(root+path.sep)){res.writeHead(403);return res.end();}
-  try{let body=fs.readFileSync(file);if(pathname==='/panel.html')body=body.toString().replace('<head>','<head><script>window.qaErrors=[];addEventListener("error",e=>qaErrors.push(e.message));addEventListener("unhandledrejection",e=>qaErrors.push(String(e.reason)));</script>');if(pathname==='/')body=body.toString().replace('</body>',`<script>addEventListener('load',${check.toString()});</script></body>`);res.setHeader('Content-Type',file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':'application/octet-stream');res.end(body);}catch{res.writeHead(404);res.end();}
+  try{let body=fs.readFileSync(file);if(pathname==='/panel.html')body=body.toString().replace('<head>','<head><script>window.qaErrors=[];addEventListener("error",e=>qaErrors.push(e.message));addEventListener("unhandledrejection",e=>qaErrors.push(String(e.reason)));</script>');res.setHeader('Content-Type',file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':'application/octet-stream');res.end(body);}catch{res.writeHead(404);res.end();}
 });
 server.listen(0,'127.0.0.1',async()=>{
   const {chromium}=require('playwright');let browser;
   try{
-    browser=await chromium.launch({channel:'chrome',headless:true});
+    browser=await chromium.launch({...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'}),headless:true});
     const page=await browser.newPage({viewport:{width:1440,height:1000}});
     page.on('pageerror',e=>console.log('Browser error:',e.message));
     await page.goto(process.env.VERIFY_URL||`http://127.0.0.1:${server.address().port}/`);
-    if(process.env.VERIFY_URL)await page.evaluate(check);
+    await page.evaluate(check);
     await page.waitForFunction(()=>!!document.body.dataset.qa,{},{timeout:30000});
     const result=await page.evaluate(()=>JSON.parse(document.body.dataset.qa));console.log(JSON.stringify(result));
     fs.mkdirSync(path.join(root,'test-results'),{recursive:true});await page.screenshot({path:path.join(root,'test-results','demo.png')});
     if(!result.ok)process.exitCode=1;
+    else await require('./workspace.cjs')(browser,page.url());
   }catch(error){console.error(error);process.exitCode=1;}finally{await browser?.close();server.close();}
 });
