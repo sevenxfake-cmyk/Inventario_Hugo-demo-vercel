@@ -4,8 +4,9 @@ Demo web de inventario para computadora y celular. El inicio muestra el catálog
 
 ## Cómo usar la demo
 
-- **Inicio** permite cambiar la medida del gráfico entre unidades y productos. La distribución por almacén muestra asignaciones a niveles. Un producto puede tener varias ubicaciones.
-- **Productos** permite crear, editar o retirar un artículo. Si no indicas un código al crear el producto, se asigna uno automáticamente. El retiro requiere dos confirmaciones y conserva el historial.
+- **Inicio** permite consultar favoritos, cambios recientes y reposición. Elige una categoría o un almacén para filtrar las existencias. Puedes cambiar la medida del gráfico entre unidades y productos. La distribución por almacén muestra asignaciones a niveles. Un producto puede tener varias ubicaciones.
+- **Productos** permite crear, editar o retirar un artículo. Alterna entre fotos y lista. Usa la estrella para elegir qué artículos aparecen en Inicio. La demo incluye nueve favoritos iniciales. Si no indicas un código al crear el producto, se asigna uno automáticamente. El retiro requiere dos confirmaciones y conserva el historial.
+- **Búsqueda rápida** se abre con la lupa o con Ctrl + K. Busca por código o nombre, y pulsa Entrar para consultar el primer resultado.
 - **Existencias** muestra una fila por producto. Puedes filtrar por categoría, ubicación o disponibilidad y descargar el resultado en CSV. El stock es global y se suma una sola vez por producto. El filtro de almacén identifica los productos ubicados allí y no calcula saldos locales.
 - **Movimientos** registra entradas, salidas y conteos físicos individuales. Una entrada suma, una salida resta y un conteo sustituye el stock global por el total contado. Se admite cero en el conteo y hasta dos decimales. Se conserva el saldo anterior y el nuevo.
 - **Almacenes** organiza empresas, almacenes, andamios y niveles. Guarda la estructura para aplicar los cambios. La descarga CSV permite imprimir una hoja de conteo en blanco.
@@ -24,4 +25,4 @@ Sirve la raíz del proyecto con un servidor HTTP local, por ejemplo `python -m h
 
 Ejecuta `npm ci` y `npm test` con Google Chrome instalado o define `CHROME_PATH` con la ruta del ejecutable Chromium. Las pruebas abren contextos aislados de Playwright, verifican el catálogo, el guardado y los históricos, simulan dos pestañas escribiendo a la vez y recorren las pantallas en móvil.
 
-La tipografía Inter se sirve localmente con su [licencia OFL](assets/inter-license.txt).
+Las tipografías [Inter](assets/inter-license.txt) y [Manrope](assets/manrope-license.txt) se sirven localmente con sus licencias OFL.

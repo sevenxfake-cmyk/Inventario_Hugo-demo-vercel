@@ -1727,6 +1727,7 @@ productManager.innerHTML=`<div class="window-titlebar"><h1>Productos</h1><div cl
   <p id="managerEmpty" class="manager-empty hidden">No hay productos con estos filtros. Prueba otra categoría o cambia la búsqueda.</p>
   <nav class="manager-pagination" aria-label="Páginas de productos"><span id="managerRange"></span><div id="managerPages"></div><button id="managerPrev" class="ghost-button" type="button">Anterior</button><button id="managerNext" class="ghost-button" type="button">Siguiente →</button></nav>`;
 document.getElementById('appShell').append(productManager);let managerPage=0;
+window.currentCatalog=()=>state.products;
 function renderProductManager(){return preserveProductPhotos(document.body,renderProductManagerContent);}
 function renderProductManagerContent(){
   const host=document.getElementById('managerRows');
@@ -1774,7 +1775,20 @@ function renderProductManagerContent(){
     const toggle=document.createElement('summary');toggle.textContent='•••';toggle.setAttribute('aria-label','Acciones de '+p.name);
     menu.addEventListener('toggle',()=>{if(menu.open)host.querySelectorAll('.manager-menu[open]').forEach(other=>{if(other!==menu)other.open=false;});});
     menu.addEventListener('keydown',event=>{if(event.key==='Escape'){menu.open=false;toggle.focus();}});
-    actions.append(edit,remove);menu.append(toggle,actions);card.append(image,info,menu);host.append(card);
+    actions.append(edit,remove);menu.append(toggle,actions);
+    const tools=document.createElement('div');tools.className='item-tools';
+    if(window.toggleShortcut){
+      const pin=document.createElement('button');pin.type='button';pin.className='pin-button';
+      pin.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 3.1 6.4 7 1-5 5 1.1 7-6.2-3.3-6.2 3.3 1.1-7-5-5 7-1z"/></svg>';
+      const paint=active=>{
+        pin.setAttribute('aria-pressed',String(active));
+        pin.title=active?'Quitar de favoritos':'Añadir a favoritos';
+        pin.setAttribute('aria-label',pin.title+' · '+p.sku);
+      };
+      paint(window.isShortcut(p.id));pin.onclick=()=>paint(window.toggleShortcut(p.id));
+      tools.append(pin);
+    }
+    tools.append(menu);card.append(image,info,tools);host.append(card);
   }
   document.getElementById('managerCount').textContent=`${matches.length} ${matches.length===1?'producto':'productos'}${categorySelect.value?' · '+categorySelect.value:''}`;
   document.getElementById('managerClear').classList.toggle('hidden',!query&&!categorySelect.value&&!brandSelect.value&&!stockFilter);

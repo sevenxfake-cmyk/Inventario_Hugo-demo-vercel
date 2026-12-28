@@ -1700,20 +1700,42 @@ window.InventoryRuns = (() => {
     if(editorSpace===null)body.append(tabs);
 
     if(editorWarehouse===null){
-      const grid=node('div',undefined,'editor-warehouse-grid');
+      const grid=node('div',undefined,'editor-warehouse-grid warehouse-map');
       warehouseDraft.forEach((warehouse,wi)=>{
         if(warehouse.empresa_id!==editorCompany)return;
         const choice=button('',()=>showEditorWarehouse(wi),'editor-warehouse-choice');
         const count=warehouse.spaces.reduce((total,space)=>total+space.products.length,0);
-        const spacesLabel=warehouse.spaces.length===1?'1 espacio o andamio':warehouse.spaces.length+' espacios y andamios';
-        choice.append(node('span','ALMACÉN','eyebrow'),node('strong',warehouse.name||'Almacén sin nombre'),node('span',spacesLabel+' · '+count+(count===1?' producto':' productos'),'editor-warehouse-count'),node('small',warehouse.spaces.map(space=>space.name||'Espacio sin nombre').join(' · ')||'Sin espacios creados'),node('span','Editar estructura →','editor-warehouse-enter'));
-        if(warehouse.image){const photo=node('img',undefined,'editor-warehouse-photo');photo.src=warehouse.image;photo.alt='';choice.prepend(photo);}
-        const tile=node('div',undefined,'editor-warehouse-tile');
+        const spacesLabel=warehouse.spaces.length===1?'1 espacio':warehouse.spaces.length+' espacios';
+        choice.append(node('strong',warehouse.name||'Almacén sin nombre'),node('span',spacesLabel+' · '+count+(count===1?' asignación':' asignaciones'),'editor-warehouse-count'));
+        if(warehouse.image){
+          const photo=node('img',undefined,'editor-warehouse-photo');photo.src=warehouse.image;photo.alt='';choice.prepend(photo);
+        }else{
+          const plan=node('span',undefined,'rack-plan');
+          for(const space of warehouse.spaces.slice(0,5)){
+            const rack=node('span',undefined,'rack');
+            const levels=new Map();
+            for(const p of space.products)levels.set(p.level,(levels.get(p.level)||0)+1);
+            rack.title=space.name+' · '+levels.size+' niveles';
+            for(const [level,amount] of [...levels].slice(0,4)){
+              const shelf=node('span',undefined,'rack-shelf');
+              shelf.title='Nivel '+level+' · '+amount+' productos';
+              for(let i=0;i<Math.min(amount,5);i++)shelf.append(node('i'));
+              rack.append(shelf);
+            }
+            const bay=node('span',undefined,'bay');
+            bay.append(rack,node('span',space.name));plan.append(bay);
+          }
+          if(!warehouse.spaces.length)plan.textContent='Sin espacios';
+          if(warehouse.spaces.length>5)plan.append(node('span','+'+(warehouse.spaces.length-5)));
+          choice.prepend(plan);
+        }
+        const tile=node('div',undefined,'editor-warehouse-tile warehouse-overview');
         const actions=node('div',undefined,'editor-warehouse-actions');
         actions.append(
           warehouseIconButton(button('',()=>openWarehouseDialog(warehouse),'ghost-button'),'Editar nombre e imagen','<path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15Z"/>'),
           warehouseIconButton(structureDownloadButton(warehouse),'Descargar estructura (CSV)','<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>')
         );
+        actions.prepend(button('Ver espacios →',()=>showEditorWarehouse(wi),'open-racks'));
         tile.append(choice,actions);grid.append(tile);
       });
       const add=button('',()=>$('warehouseEditorAdd').click(),'editor-warehouse-choice editor-add-warehouse');add.disabled=!editorCompany;add.setAttribute('aria-label','Agregar almacén');

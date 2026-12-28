@@ -7,16 +7,53 @@ function installWebInventory({esc,icon,exportCSV,table,paginate,go}){
   const clean=s=>win.normalizeText(s);
   const short=s=>s.replace(/ · Demo$/i,'');
   const sentence=s=>s.length<5?s:s[0]+s.slice(1).toLocaleLowerCase('es');
-  const colors=['#5366ed','#14b69c','#ffb549','#9869ed','#ee7185','#43a4ed'];
   const svg=path=>`<svg viewBox="0 0 24 24" class="icon" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
   const moon=svg('M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z');
-  const alertIcon=svg('M10.3 4 2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 4a2 2 0 0 0-3.4 0ZM12 9v4m0 4h.01');
-  const layers=svg('m12 3 10 5-10 5L2 8 12 3Zm-10 9 10 5 10-5M2 16l10 5 10-5');
   const theme=doc.querySelector('.top-actions .desktop-theme-toggle');
   theme.innerHTML=moon;
-  doc.querySelector('.side-brand strong').innerHTML='Inventario<span>Hugo</span>';
-  doc.querySelector('.top-actions').insertAdjacentHTML('afterbegin','<span class="demo-chip">Demo local</span>');
-  doc.querySelector('.breadcrumb span').textContent='Mi espacio';
+  doc.querySelector('.brand-mark.small').innerHTML='<img src="/assets/hugo.svg" width="38" height="38" alt="">';
+  doc.querySelector('.side-brand strong').innerHTML='Hugo<span>Inventario</span>';
+  doc.querySelector('.breadcrumb span').textContent='Panel';
+  const quick=doc.createElement('button');
+  quick.id='quickSearch';quick.type='button';
+  quick.innerHTML=icon('i-search')+'<span>Buscar producto o código</span><kbd>Ctrl K</kbd>';
+  quick.setAttribute('aria-label','Buscar producto o código');
+  doc.querySelector('.breadcrumb').after(quick);
+  const finder=doc.createElement('dialog');
+  finder.id='finder';finder.setAttribute('aria-label','Buscar productos');
+  doc.body.append(finder);
+  const notice=doc.createElement('button');
+  notice.id='demoInfo';notice.innerHTML=icon('i-connection')+'<span>Demo local<small>Datos en este navegador</small></span>';
+  notice.onclick=()=>go('settings');
+  doc.querySelector('.sidebar-bottom').prepend(notice);
+  doc.querySelector('.side-footer>div:nth-child(2)>span').textContent='Administrador';
+  const username=$('sessionWorkerName');
+  const compactName=()=>{if(username.textContent.includes(' · '))username.textContent=username.textContent.split(' · ')[0];};
+  new MutationObserver(compactName).observe(username,{childList:true});compactName();
+  for(const [key,path] of Object.entries({
+    settings:'M3 6h4m4 0h10M3 18h10m4 0h4M9 3v6M15 15v6M3 12h14m3 0h1M18 9v6',
+    support:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM9 9a3 3 0 1 1 5 2l-2 2v1m0 3h.01',
+    home:'M3 10l9-7 9 7v10H15v-7H9v7H3z',
+    inventory:'M3 5h18v5H3zM3 14h18v5H3zM6 7.5h2m-2 9h2'
+  })){
+    doc.querySelector('[data-workspace="'+key+'"] svg').outerHTML=svg(path);
+  }
+  const modes=doc.createElement('div');
+  modes.className='catalog-modes';
+  modes.innerHTML='<button data-view="list" aria-label="Vista de lista" title="Lista">'+svg('M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1')+'</button><button data-view="grid" aria-label="Vista de fotos" title="Fotos">'+icon('i-grid')+'</button>';
+  $('managerCount').after(modes);
+  function setMode(mode){
+    $('managerRows').classList.toggle('photo-grid',mode==='grid');
+    modes.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===mode)));
+  }
+  let mode='grid';
+  try{mode=localStorage.getItem('hugo.catalog')||mode;}catch{}
+  setMode(mode);
+  modes.onclick=e=>{
+    const b=e.target.closest('button');if(!b)return;
+    setMode(b.dataset.view);
+    try{localStorage.setItem('hugo.catalog',b.dataset.view);}catch{}
+  };
   $('managerBack').onclick=()=>go('home');
   $('openHistoryModal').addEventListener('click',event=>{
     event.stopImmediatePropagation();go('movements');
@@ -27,6 +64,15 @@ function installWebInventory({esc,icon,exportCSV,table,paginate,go}){
   dialog.id='stockDialog';dialog.setAttribute('aria-labelledby','moveHeading');doc.body.append(dialog);
   dialog.addEventListener('keydown',e=>{if(e.key==='Escape')e.stopPropagation();});
   let data,filters={},pageIndex=0,categoryMetric='stock';
+  win.addEventListener('storage',e=>{
+    if(e.key!==favoriteKey)return;
+    try{
+      const saved=JSON.parse(e.newValue);
+      favorites=Array.isArray(saved)?saved:initialFavorites;
+      if($('shelfList'))shelf();
+      win.renderProductManager();
+    }catch{}
+  });
   const matches=(p,q)=>q.split(/\s+/).every(word=>clean(p.name+' '+p.sku).includes(word));
   const status=p=>p.stock===0?'Agotado':p.stock<=p.minStock?'Stock bajo':'Disponible';
   const photo=p=>p.image?`<img class="stock-photo" loading="lazy" alt="" src="${esc(p.image)}">`:`<span class="stock-photo">${icon('i-box')}</span>`;
@@ -99,70 +145,145 @@ function installWebInventory({esc,icon,exportCSV,table,paginate,go}){
     if(selected)choose(selected);else{preview();find.focus();}
   }
 
+  function showFinder(){
+    if($('appShell').classList.contains('hidden')||doc.querySelector('dialog[open],.floating-window:not(.hidden)'))return;
+    const products=win.currentCatalog();
+    finder.innerHTML=`<header>${icon('i-search')}<input type="search" id="quickQuery" placeholder="Nombre o código" aria-label="Nombre o código" autocomplete="off"><button aria-label="Cerrar">${icon('i-close')}</button></header><div id="quickHits"></div>`;
+    const input=$('quickQuery'),results=$('quickHits');
+    const display=()=>{
+      const q=clean(input.value);
+      const hits=q?products.filter(p=>matches(p,q)).slice(0,8):products.slice(0,5);
+      results.innerHTML=hits.map(p=>`<button>${photo(p)}<span>${esc(p.name)}<small>${esc(p.sku)} · ${money.format(p.price)}</small></span><b>${num(p.stock)} uds.</b>${icon('i-chevron')}</button>`).join('')||'<p>Sin resultados. Prueba con otro código o nombre.</p>';
+      results.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{
+        finder.close();filters={query:hits[i].sku};pageIndex=0;go('inventory');
+      });
+    };
+    finder.querySelector('header button').onclick=()=>finder.close();
+    finder.onkeydown=e=>{
+      if(e.key==='Escape'){e.stopPropagation();return;}
+      if(e.key==='Enter'&&e.target===input){e.preventDefault();results.querySelector('button')?.click();}
+      if(['ArrowDown','ArrowUp'].includes(e.key)){
+        e.preventDefault();
+        const buttons=[input,...results.querySelectorAll('button')];
+        buttons[(buttons.indexOf(doc.activeElement)+(e.key==='ArrowDown'?1:buttons.length-1))%buttons.length].focus();
+      }
+    };
+    input.oninput=display;display();finder.showModal();input.focus();
+  }
+  quick.onclick=showFinder;
+  doc.addEventListener('keydown',e=>{
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();showFinder();}
+  });
   function metrics(){
     const {products,layout}=data;
-    const stats=[
-      ['Productos',num(products.length),icon('i-box'),'products'],
-      ['Unidades en stock',num(products.reduce((sum,p)=>sum+p.stock,0)),layers,'inventory'],
-      ['Almacenes',num(layout.length),icon('i-warehouse'),'warehouses'],
-      ['Por reponer',num(products.filter(p=>p.stock<=p.minStock).length),alertIcon,'']
+    const items=[
+      ['Unidades en stock',num(products.reduce((sum,p)=>sum+p.stock,0)),'inventory'],
+      ['Productos',num(products.length),'products'],
+      ['Almacenes',num(layout.length),'warehouses'],
+      ['Por reponer',num(products.filter(p=>p.stock<=p.minStock).length),'']
     ];
-    return `<div class="kpis">${stats.map(([title,value,symbol,key])=>`
-      <button class="web-card" ${key?'data-go="'+key+'"':'data-stock-filter="low"'}>
-        <span class="metric-icon">${symbol}</span><span>${title}<strong>${value}</strong></span>${icon('i-chevron')}
-      </button>`).join('')}</div>`;
+    return `<div class="kpis">${items.map(([title,value,key])=>`
+      <button ${key?'data-go="'+key+'"':'data-stock-filter="low"'}><strong>${value}</strong>${title}</button>`).join('')}</div>`;
   }
   function categories(){
     const groups=new Map();
     for(const p of data.products)groups.set(p.category,(groups.get(p.category)||0)+(categoryMetric==='stock'?p.stock:1));
     const sorted=[...groups].sort((a,b)=>b[1]-a[1]);
-    const names={'MATERIALES DE LIMPIEZA':'Materiales','LIMPIEZA Y DESINFECCION':'Limpieza','PAPELERIA Y DESECHABLES':'Papelería','QUIMICO E INDUSTRIALES':'Químicos'};
-    const bars=sorted.slice(0,6);
-    if(sorted.length>6)bars.push(['Resto',sorted.slice(6).reduce((sum,g)=>sum+g[1],0)]);
-    const high=Math.max(1,...bars.map(g=>g[1]));
-    const magnitude=10**Math.floor(Math.log10(high/4));
-    const step=Math.max(1,Math.ceil(high/4/magnitude)*magnitude);
-    const ticks=[4,3,2,1,0].map(i=>`<span>${num(step*i)}</span>`).join('');
-    $('stockBars').innerHTML=`<div class="bar-axis">${ticks}</div><div class="bar-plot">${bars.map(([name,value])=>`
-      <div class="bar-column" title="${esc(name)} · ${num(value)}">
-        <div class="bar" style="--length:${value/(step*4)*100}%;height:var(--length)"><b>${num(value)}</b></div>
-        <span>${esc(names[name]||sentence(name))}</span>
-      </div>`).join('')}</div>`;
+    const names={'MATERIALES DE LIMPIEZA':'Materiales de limpieza','LIMPIEZA Y DESINFECCION':'Limpieza y desinfección','PAPELERIA Y DESECHABLES':'Papelería y desechables','QUIMICO E INDUSTRIALES':'Químicos e industriales'};
+    const high=Math.max(1,...sorted.map(g=>g[1]));
+    $('stockBars').innerHTML=sorted.map(([name,value])=>`
+      <button class="bar-column" title="${esc(name)} · ${num(value)}">
+        <span>${esc(names[name]||sentence(name))}</span><b>${num(value)}</b>
+        <span class="bar-track"><span class="bar" style="width:${value/high*100}%"></span></span>
+      </button>`).join('')||'<p>Sin categorías</p>';
+    $('stockBars').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{
+      filters={category:sorted[i][0]};pageIndex=0;go('inventory');
+    });
   }
   function warehouses(){
-    const places=data.layout.map(w=>({name:w.name,company:data.empresas.find(c=>c.id===w.empresa_id)?.name,
-      count:w.spaces.reduce((n,s)=>n+s.products.length,0)}));
-    const total=places.reduce((n,w)=>n+w.count,0);
-    let angle=0;
-    const slices=places.map((w,i)=>{
-      const start=angle;
-      angle+=total?w.count/total*360:0;
-      return colors[i%colors.length]+' '+start+'deg '+angle+'deg';
-    });
-    return `<section class="web-card distribution">
-      <header><h2>Productos por almacén</h2>${link('warehouses','Ver todos')}</header>
-      <div class="ring-area">
-        <div class="ring" style="background:${total?'conic-gradient('+slices.join(',')+')':'var(--line)'}">
-          <div><strong>${num(total)}</strong>Asignaciones</div>
-        </div>
-        <div class="ring-list">${places.map((w,i)=>`<div title="${esc(w.company)}"><i style="background:${colors[i%colors.length]}"></i><span>${esc(w.name)}</span><b>${num(w.count)}</b></div>`).join('')||'Sin almacenes'}</div>
-      </div></section>`;
+    return `<section class="directory">
+      <header><h2>Almacenes</h2>${link('warehouses','Gestionar')}</header>
+      ${data.layout.map((w,i)=>{
+        const company=data.empresas.find(c=>c.id===w.empresa_id);
+        const count=w.spaces.reduce((n,s)=>n+s.products.length,0);
+        return `<button data-place="${i}"><span class="aisle">${String(i+1).padStart(2,'0')}</span>
+          <span>${esc(w.name)}<small>${esc(short(company?.name||''))}</small></span>
+          <b title="Asignaciones">${num(count)}</b>${icon('i-chevron')}</button>`;
+      }).join('')||'<p>Sin almacenes</p>'}
+    </section>`;
+  }
+  let selection='all';
+  // Initial shortcuts use stable product IDs, even when a code is edited.
+  const favoriteKey='hugo.shortcuts.v1';
+  const initialFavorites=['prod-729','prod-1270','prod-975','prod-840','prod-2082','prod-96','prod-1555','prod-701','prod-1253'];
+  let favorites=initialFavorites;
+  try{
+    const saved=JSON.parse(localStorage.getItem(favoriteKey));
+    if(Array.isArray(saved))favorites=saved;
+  }catch{}
+  win.isShortcut=id=>favorites.includes(id);
+  win.toggleShortcut=id=>{
+    const next=win.isShortcut(id)?favorites.filter(key=>key!==id):[id,...favorites];
+    try{localStorage.setItem(favoriteKey,JSON.stringify(next));favorites=next;}
+    catch{win.toast('No se pudo guardar el favorito.',true);}
+    return win.isShortcut(id);
+  };
+  function shelf(){
+    const latest=new Set(data.history.map(h=>h.productId));
+    const index=new Map(data.products.map(p=>[p.id,p]));
+    const items=selection==='low'?data.products.filter(p=>p.stock<=p.minStock):
+      selection==='recent'?[...latest].map(id=>index.get(id)).filter(Boolean):
+      favorites.map(id=>index.get(id)).filter(Boolean);
+    const top=selection==='recent'?items.slice(0,10):items;
+    $('shelfList').innerHTML=top.length?`
+      <div class="shelf-head"><span>Producto</span><span>Precio</span><span>Stock</span><span></span></div>
+      ${top.map(p=>`<div class="shelf-line">
+        <button class="shelf-item" data-item="${esc(p.sku)}">${photo(p)}<span>${esc(sentence(p.name))}<small>${esc(p.sku)}<em>·</em><span class="shelf-category">${esc(sentence(p.category))}</span><span class="shelf-price">${money.format(p.price)}</span></small></span></button>
+        <span>${money.format(p.price)}</span><b class="${p.stock<=p.minStock?'warning':''}">${num(p.stock)}</b>
+        <button class="web-icon" title="Registrar movimiento" data-move="${esc(p.id)}" aria-label="Movimiento de ${esc(p.sku)}">${icon('i-arrows')}</button>
+      </div>`).join('')}`:`<div class="no-items">${icon(selection==='recent'?'i-history':'i-check')}<p>${selection==='recent'?'Aún no hay cambios en los productos activos.':selection==='low'?'Todos los productos están por encima de su mínimo.':'Usa la estrella en Productos para guardar tus favoritos.'}</p></div>`;
+    doc.querySelectorAll('[data-shelf]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.shelf===selection)));
   }
   function home(){
-    host.innerHTML=heading('Resumen general','Stock global de '+data.empresas.length+' empresas · Datos de demostración',newMove)+metrics()+`
-      <div class="chart-pair">
-        <section class="web-card category-chart"><header><h2>Stock por categoría</h2>
-          <select id="categoryMetric" aria-label="Medida del gráfico"><option value="stock">Unidades</option><option value="products">Productos</option></select></header>
-          <div id="stockBars"></div>
-        </section>${warehouses()}
-      </div>
-      <section class="web-card stock-panel">
-        <header><h2>Productos en stock</h2>${link('inventory','Ver existencias')}</header>
-        <div id="stockRows"></div>
-      </section>`;
+    host.innerHTML=`
+      <section class="overview">
+        <button class="warehouse-plan" data-go="warehouses" aria-label="Abrir almacenes"><img src="/assets/dispatch.svg" alt=""></button>
+        <div class="web-heading"><h1>Inventario general</h1></div>
+        ${metrics()}
+        <div class="overview-actions">${newMove}${link('inventory','Ver existencias')}</div>
+      </section>
+      <div class="floor">
+        <section class="shelf">
+          <header><h2>Productos</h2>${link('products','Ver catálogo')}</header>
+          <div class="shelf-tabs"><button data-shelf="all">Favoritos</button><button data-shelf="recent">Últimos cambios</button><button data-shelf="low">Por reponer</button></div>
+          <div id="shelfList"></div>
+        </section>
+        <div class="breakdown">
+          <section class="category-chart">
+            <header><h2>Stock por categoría</h2><select id="categoryMetric" aria-label="Medida del gráfico"><option value="stock">Unidades</option><option value="products">Productos</option></select></header>
+            <div id="stockBars"></div>
+            <button class="web-link" id="allCategories" aria-expanded="false"></button>
+          </section>
+          ${warehouses()}
+        </div>
+      </div>`;
     $('categoryMetric').value=categoryMetric;
     $('categoryMetric').onchange=e=>{categoryMetric=e.target.value;categories();};
-    categories();rows(data.products.filter(p=>p.stock>0).slice(0,6),false);
+    const expand=$('allCategories');
+    function toggle(all){
+      $('stockBars').classList.toggle('extended',all);
+      expand.setAttribute('aria-expanded',String(all));
+      expand.textContent=all?'Ver menos':'Ver todas las categorías';
+      expand.hidden=$('stockBars').children.length<=5;
+    }
+    expand.onclick=()=>toggle(expand.getAttribute('aria-expanded')!=='true');
+    host.querySelectorAll('[data-shelf]').forEach(b=>b.onclick=()=>{selection=b.dataset.shelf;shelf();});
+    host.querySelectorAll('[data-place]').forEach(b=>b.onclick=()=>{filters={place:b.dataset.place};pageIndex=0;go('inventory');});
+    $('shelfList').onclick=e=>{
+      const item=e.target.closest('[data-item]');
+      if(item){filters={query:item.dataset.item};pageIndex=0;go('inventory');}
+    };
+    categories();toggle(false);shelf();
   }
   function rows(products,full){
     $('stockRows').innerHTML=`<div class="web-scroll"><table class="web-table"><thead><tr>
@@ -250,6 +371,7 @@ function installWebInventory({esc,icon,exportCSV,table,paginate,go}){
     $('resetDemo').onclick=async()=>{
       if(!confirm('¿Descartar todos los cambios locales de la demo y recuperar los ejemplos originales?'))return;
       const reset=()=>{
+        localStorage.removeItem(favoriteKey);
         localStorage.removeItem('inventario-hugo-demo-v2');
         localStorage.removeItem('inventory-structure-draft-v1-demo-admin');
       };
@@ -261,8 +383,8 @@ function installWebInventory({esc,icon,exportCSV,table,paginate,go}){
   function support(){
     host.innerHTML=heading('Ayuda','Guía rápida del inventario de demostración.')+`<div class="workspace-help">
       <details open><summary>¿Cómo registro un movimiento?</summary><p>En Inicio elige Nuevo movimiento. Selecciona un producto y registra la cantidad. Una entrada suma, una salida resta y el conteo físico reemplaza el stock global por la cantidad contada, incluso si es cero.</p></details>
-      <details><summary>¿Dónde edito los productos?</summary><p>En Productos usa el menú de cada fila para editar o retirar. Al crear un producto puedes dejar el código vacío para generar uno. En Almacenes asigna productos por andamio y nivel.</p></details>
-      <details><summary>¿Cómo interpreto el resumen?</summary><p>Por reponer incluye productos en el mínimo o por debajo. El gráfico por almacén incluye cada asignación de producto a un nivel. El stock global se suma una sola vez por producto.</p></details>
+      <details><summary>¿Dónde edito los productos?</summary><p>En Productos toca la estrella para añadir o quitar favoritos del inicio. Abre el menú de cada producto para editarlo o retirarlo. Al crear un producto puedes dejar el código vacío para generar uno. En Almacenes asigna productos por andamio y nivel.</p></details>
+      <details><summary>¿Cómo interpreto el resumen?</summary><p>Por reponer incluye productos en el mínimo o por debajo. El listado de almacenes muestra cuántas asignaciones hay en sus niveles. El stock global se suma una sola vez por producto.</p></details>
       <details><summary>¿Cómo consulto los inventarios cerrados?</summary><p>En Analítica elige el período, la empresa o el almacén. Aplica los filtros y exporta el detalle en CSV. Los ejemplos de septiembre y octubre de 2026 se conservan aunque edites el catálogo.</p></details>
       <details><summary>¿Dónde se guardan los cambios?</summary><p>La demo guarda datos ficticios en este navegador. No se sincronizan con otros equipos. El acceso de prueba es demo / demo. La gestión de personal, la APK y las sesiones de conteo compartidas requieren el servidor de escritorio.</p></details>
     </div>`;
