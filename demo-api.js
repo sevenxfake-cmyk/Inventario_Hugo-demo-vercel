@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const KEY = 'inventario-hugo-demo-v2';
-  const user = {id:'demo-admin', name:'Hugo Demo', username:'demo', role:'admin', accessRole:'administrator', roleLabel:'Administrador demo'};
+  const user = {id:'demo-admin', name:'Eureka Clean', username:'demo', role:'admin', accessRole:'administrator', roleLabel:'Administrador demo'};
   const month = new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Lima',year:'numeric',month:'2-digit'}).format(new Date());
   function seed() { return window.DemoSeed.create(); }
   const keyOf = value => String(value ?? '').trim().replace(/\s+/g,' ').toLocaleUpperCase('es');
@@ -58,6 +58,8 @@
         if(ids.has(space.id)||!keyOf(space.name)||spaces.has(keyOf(space.name))||!Array.isArray(space.products))
           fail('Revisa los andamios de '+w.name+'. Cada uno debe tener un nombre distinto.');
         spaces.add(keyOf(space.name));ids.add(space.id);
+        if(space.levels!==undefined&&(!Array.isArray(space.levels)||space.levels.some(level=>typeof level!=='string'||!level.trim()||level.length>40)))
+          fail('Revisa los niveles de '+space.name+'.');
         const placements=new Set();
         for(const item of space.products){
           const product=products.get(item.productId);

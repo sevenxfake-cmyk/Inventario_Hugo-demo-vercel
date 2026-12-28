@@ -11,8 +11,9 @@ function installWebInventory({esc,icon,exportCSV,table,paginate,go}){
   const moon=svg('M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z');
   const theme=doc.querySelector('.top-actions .desktop-theme-toggle');
   theme.innerHTML=moon;
-  doc.querySelector('.brand-mark.small').innerHTML='<img src="/assets/hugo.svg" width="38" height="38" alt="">';
-  doc.querySelector('.side-brand strong').innerHTML='Hugo<span>Inventario</span>';
+  doc.querySelector('.brand-mark.small').innerHTML='<img src="/assets/eureka.png" width="30" height="45" alt="">';
+  doc.querySelector('.side-brand strong').innerHTML='Eureka<b>Clean</b><span>Inventario</span>';
+  doc.querySelector('.breadcrumb').insertAdjacentHTML('beforeend','<div class="mobile-logo"><img src="/assets/eureka.png" alt="" width="21" height="32">Eureka<b>Clean</b></div>');
   doc.querySelector('.breadcrumb span').textContent='Panel';
   const quick=doc.createElement('button');
   quick.id='quickSearch';quick.type='button';
@@ -247,7 +248,7 @@ function installWebInventory({esc,icon,exportCSV,table,paginate,go}){
   function home(){
     host.innerHTML=`
       <section class="overview">
-        <button class="warehouse-plan" data-go="warehouses" aria-label="Abrir almacenes"><img src="/assets/dispatch.svg" alt=""></button>
+        <button class="warehouse-plan" data-go="warehouses" aria-label="Abrir almacenes"><img src="/assets/camion-eureka.webp" alt=""></button>
         <div class="web-heading"><h1>Inventario general</h1></div>
         ${metrics()}
         <div class="overview-actions">${newMove}${link('inventory','Ver existencias')}</div>
@@ -384,6 +385,7 @@ function installWebInventory({esc,icon,exportCSV,table,paginate,go}){
     host.innerHTML=heading('Ayuda','Guía rápida del inventario de demostración.')+`<div class="workspace-help">
       <details open><summary>¿Cómo registro un movimiento?</summary><p>En Inicio elige Nuevo movimiento. Selecciona un producto y registra la cantidad. Una entrada suma, una salida resta y el conteo físico reemplaza el stock global por la cantidad contada, incluso si es cero.</p></details>
       <details><summary>¿Dónde edito los productos?</summary><p>En Productos toca la estrella para añadir o quitar favoritos del inicio. Abre el menú de cada producto para editarlo o retirarlo. Al crear un producto puedes dejar el código vacío para generar uno. En Almacenes asigna productos por andamio y nivel.</p></details>
+      <details><summary>¿Cómo creo andamios y descargo el conteo?</summary><p>En Almacenes abre un almacén y elige Nuevo andamio. Indica el nombre inicial, cuántos andamios necesitas y sus niveles. Revisa la numeración, crea los andamios y pulsa Guardar estructura. Abre cada nivel para asignarle productos.</p><p>El botón Excel de cada andamio descarga solo sus productos y niveles. La cantidad queda en blanco para el conteo físico. Si hay cambios sin guardar, el archivo se identifica como borrador. Para la estructura completa usa Almacén (CSV).</p></details>
       <details><summary>¿Cómo interpreto el resumen?</summary><p>Por reponer incluye productos en el mínimo o por debajo. El listado de almacenes muestra cuántas asignaciones hay en sus niveles. El stock global se suma una sola vez por producto.</p></details>
       <details><summary>¿Cómo consulto los inventarios cerrados?</summary><p>En Analítica elige el período, la empresa o el almacén. Aplica los filtros y exporta el detalle en CSV. Los ejemplos de septiembre y octubre de 2026 se conservan aunque edites el catálogo.</p></details>
       <details><summary>¿Dónde se guardan los cambios?</summary><p>La demo guarda datos ficticios en este navegador. No se sincronizan con otros equipos. El acceso de prueba es demo / demo. La gestión de personal, la APK y las sesiones de conteo compartidas requieren el servidor de escritorio.</p></details>

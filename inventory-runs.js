@@ -1492,7 +1492,7 @@ window.InventoryRuns = (() => {
   function duplicateEditorSpace(warehouse,space){
     const base=(space.name||'Andamio').slice(0,80);let number=1,name;
     do{name=base+' (copia '+number+')';number++;}while(warehouse.spaces.some(s=>normalizeText(s.name)===normalizeText(name)));
-    const copy={name,products:space.products.map(p=>({name:p.name,level:String(p.level),productId:p.productId||null,evidenceImage:p.evidenceImage||''}))};
+    const copy={name,levels:spaceLevels(space),products:space.products.map(p=>({name:p.name,level:String(p.level),productId:p.productId||null,evidenceImage:p.evidenceImage||''}))};
     warehouse.spaces.push(copy);editorQuery='';showEditorSpace(warehouse.spaces.length-1);
     editor.querySelector('.editor-space-identity input')?.focus();
   }
@@ -1503,7 +1503,7 @@ window.InventoryRuns = (() => {
   }
   const editorSnapshot=()=>JSON.stringify({layout:warehouseDraft,empresas:companyDraft});
   const editor=node('section',undefined,'runs-page hidden warehouse-editor');editor.id='warehouseEditor';editor.tabIndex=-1;editor.setAttribute('aria-labelledby','warehouseEditorTitle');
-  editor.innerHTML=`<div class="window-titlebar editor-navigation"><div><p class="eyebrow">EDITOR DE ALMACÉN</p><h2 id="warehouseEditorTitle" tabindex="-1">Almacenes</h2></div><div class="editor-navigation-actions"><button id="warehouseEditorClose" type="button" class="ghost-button editor-back">← Volver a Gestión</button><button id="warehouseEditorSave" type="button" class="primary-button">Guardar estructura</button></div></div><p>Configura tus almacenes, estantes o espacios. Agrega los productos conocidos por nivel; las cantidades quedan por contar.</p><p id="warehouseEditorMonth" class="runs-help"></p><div id="warehouseEditorBody"></div><button id="warehouseEditorAdd" type="button" class="ghost-button" data-action-tone="add">+ Agregar almacén</button><p id="warehouseEditorError" class="form-error hidden" role="alert"></p><p id="warehouseEditorDraftStatus" class="muted-note" role="status"></p><datalist id="warehouseEditorCatalog"></datalist>`;
+  editor.innerHTML=`<div class="window-titlebar editor-navigation"><div><p class="eyebrow">EDITOR DE ALMACÉN</p><h2 id="warehouseEditorTitle" tabindex="-1">Almacenes</h2></div><div class="editor-navigation-actions"><button id="warehouseEditorClose" type="button" class="ghost-button editor-back">← Volver a Gestión</button><button id="warehouseEditorSave" type="button" class="primary-button">Guardar estructura</button></div></div><p>Organiza los productos por nivel y descarga el Excel de cada andamio para el conteo físico.</p><p id="warehouseEditorMonth" class="runs-help"></p><div id="warehouseEditorBody"></div><button id="warehouseEditorAdd" type="button" class="ghost-button" data-action-tone="add">+ Agregar almacén</button><p id="warehouseEditorError" class="form-error hidden" role="alert"></p><p id="warehouseEditorDraftStatus" class="muted-note" role="status"></p><datalist id="warehouseEditorCatalog"></datalist>`;
   $('appShell').append(editor);
   let backupClock=null,backupReceived=0,backupLoading=false,lastBackupPoll=0;
   const backupPanel=node('section',undefined,'management-backups');backupPanel.id='backupsPanel';
@@ -1535,7 +1535,7 @@ window.InventoryRuns = (() => {
   function editorInput(value,label,change){const wrap=node('label',label);const input=node('input');input.value=value;input.maxLength=200;input.oninput=()=>change(input.value);wrap.append(input);return wrap;}
   const editorOpenLevels=new WeakMap();
   let draggedProduct=null;
-  function editorProductPicker(product){
+  function editorProductPicker(product,space){
     const host=node('div',undefined,'editor-product-picker');
     const selected=node('div',undefined,'editor-product-selected');
     const results=node('div',undefined,'editor-product-results');
@@ -1552,7 +1552,12 @@ window.InventoryRuns = (() => {
     function searchProducts(){
       updatePickerHelp();results.replaceChildren();const words=normalizeText(input.value).trim().split(/\s+/).filter(Boolean);if(!words.length)return;
       const matches=state.products.filter(p=>words.every(w=>normalizeText(p.name+' '+p.sku).includes(w))).slice(0,8);
-      for(const match of matches){const choice=button('',()=>{product.name=match.name;product.productId=match.id;input.value=match.name;choosing=false;preview();},'editor-product-option');choice.append(productPhoto(match)||node('span','Sin foto','editor-no-photo'));const text=node('span');text.append(node('strong',match.name),node('small',match.sku||'Producto del catálogo'));choice.append(text);results.append(choice);}
+      for(const match of matches){const choice=button('',()=>{
+        if(space.products.some(p=>p!==product&&p.productId===match.id&&rackKey(p.level)===rackKey(product.level))){
+          toast('Este producto ya está en el nivel '+product.level+'.');return;
+        }
+        product.name=match.name;product.productId=match.id;input.value=match.name;choosing=false;preview();updateEditorDraftStatus();
+      },'editor-product-option');choice.append(productPhoto(match)||node('span','Sin foto','editor-no-photo'));const text=node('span');text.append(node('strong',match.name),node('small',match.sku||'Producto del catálogo'));choice.append(text);results.append(choice);}
       if(!matches.length)results.append(node('p','No se encontraron productos. Revisa el nombre o código. Puedes crear productos desde el Gestor de productos.','runs-help'));
     }
     input.onkeydown=e=>{if(e.key==='Escape'){results.replaceChildren();e.stopPropagation();}};
@@ -1606,12 +1611,99 @@ window.InventoryRuns = (() => {
   function openWarehouseDialog(warehouse){editingWarehouse=warehouse;warehouseCompany=warehouse?.empresa_id||editorCompany;$('editorWarehouseDialogTitle').textContent=warehouse?'Editar almacén':'Agregar almacén';$('editorWarehouseName').value=warehouse?.name||'';warehousePhoto.set(warehouse?.image);$('editorWarehouseDialogError').classList.add('hidden');openWindow(warehouseWindow);$('editorWarehouseName').focus();}
   $('editorWarehouseCancel').onclick=closeWindows;
   const spaceWindow=node('section',undefined,'floating-window compact hidden');spaceWindow.id='editorSpaceWindow';spaceWindow.tabIndex=-1;spaceWindow.setAttribute('role','dialog');spaceWindow.setAttribute('aria-modal','true');spaceWindow.setAttribute('aria-labelledby','editorSpaceTitle');
-  spaceWindow.innerHTML='<h2 id="editorSpaceTitle">Agregar estante o espacio</h2><form id="editorSpaceForm"><label>Nombre del estante o espacio<input id="editorSpaceName" maxlength="100" required placeholder="Ej.: Estante 03" /></label><p id="editorSpaceError" class="form-error hidden" role="alert"></p><div class="window-actions"><button id="editorSpaceCancel" type="button" class="ghost-button" data-action-tone="neutral">Cancelar</button><button type="submit" class="primary-button">Crear estante</button></div></form>';
-  document.body.append(spaceWindow);let spaceWarehouse=null;
-  function openSpaceDialog(warehouse){spaceWarehouse=warehouse;$('editorSpaceForm').reset();$('editorSpaceError').classList.add('hidden');openWindow(spaceWindow);$('editorSpaceName').focus();}
+  spaceWindow.innerHTML=[
+    '<p class="eyebrow" id="rackLocation"></p><h2 id="editorSpaceTitle">Nuevo andamio</h2>',
+    '<form id="editorSpaceForm"><label>Nombre o número inicial<input id="editorSpaceName" maxlength="100" required placeholder="Andamio 01"></label>',
+    '<div class="rack-fields"><label>Andamios<input type="number" inputmode="numeric" min="1" max="20" value="1" required id="rackCount"></label>',
+    '<label>Niveles por andamio<input type="number" inputmode="numeric" min="1" max="30" value="3" required id="rackHeight"></label></div>',
+    '<div class="rack-preview"><div id="rackDrawing" aria-hidden="true"></div><div id="rackSummary" aria-live="polite"></div></div>',
+    '<p id="editorSpaceError" class="form-error hidden" role="alert"></p>',
+    '<p class="rack-help">Podrás asignar productos después. Pulsa «Guardar estructura» para conservar los cambios.</p>',
+    '<div class="window-actions"><button id="editorSpaceCancel" type="button" class="ghost-button" data-action-tone="neutral">Cancelar</button>',
+    '<button type="submit" class="primary-button">Crear andamio</button></div></form>'
+  ].join('');
+  document.body.append(spaceWindow);
+  let spaceWarehouse=null;
+  const rackKey=value=>value.trim().replace(/\s+/g,' ').toLocaleUpperCase('es');
+  // Las estructuras antiguas solo registraban los niveles que tenían productos.
+  function spaceLevels(space){
+    const values=[...(space.levels||[]),...space.products.map(p=>p.level)];
+    const levels=[...new Set(values.map(v=>String(v).trim()).filter(Boolean))];
+    return levels.length?levels.sort((a,b)=>b.localeCompare(a,'es',{numeric:true})):['1'];
+  }
+  function rackPreview(){
+    const form=$('editorSpaceForm'),summary=$('rackSummary'),drawing=$('rackDrawing');
+    const name=$('editorSpaceName').value.trim(),count=$('rackCount').valueAsNumber,height=$('rackHeight').valueAsNumber;
+    $('editorSpaceError').classList.add('hidden');
+    summary.replaceChildren();drawing.replaceChildren();
+    form.querySelector('[type=submit]').textContent=count>1?'Crear '+count+' andamios':'Crear andamio';
+    if(!form.matches(':valid')||!name){
+      summary.textContent='Indica un nombre, de 1 a 20 andamios y de 1 a 30 niveles.';
+      return;
+    }
+    const suffix=name.match(/\d+$/)?.[0],prefix=suffix?name.slice(0,-suffix.length):name+' ';
+    const names=Array.from({length:count},(_,i)=>count===1?name:prefix+String(BigInt(suffix||1)+BigInt(i)).padStart(suffix?.length||2,'0'));
+    const levels=Array.from({length:height},(_,i)=>String(height-i));
+    for(const level of levels.slice(0,6))drawing.append(node('span',level));
+    if(height>6)drawing.append(node('small','+'+(height-6)));
+    summary.append(node('strong',count>1?names[0]+' → '+names.at(-1):name),node('span',count*height+(count*height===1?' nivel en total':' niveles en total')));
+    const taken=new Set(spaceWarehouse.spaces.map(s=>rackKey(s.name)));
+    const conflict=names.find(n=>taken.has(rackKey(n)));
+    if(conflict||names.some(n=>n.length>100)){
+      showError($('editorSpaceError'),conflict?'Ya existe «'+conflict+'» en este almacén. Cambia el nombre o el número inicial.':'Cada nombre debe tener como máximo 100 caracteres.');
+      return;
+    }
+    return names.map(name=>({name,levels:[...levels],products:[]}));
+  }
+  function openSpaceDialog(warehouse){
+    spaceWarehouse=warehouse;
+    $('editorSpaceForm').reset();
+    $('rackLocation').textContent=warehouse.name;
+    const occupied=new Set(warehouse.spaces.map(s=>rackKey(s.name)));
+    let i=1;
+    do{$('editorSpaceName').value='Andamio '+String(i++).padStart(2,'0');}while(occupied.has(rackKey($('editorSpaceName').value)));
+    rackPreview();openWindow(spaceWindow);$('editorSpaceName').select();
+  }
+  $('editorSpaceForm').oninput=rackPreview;
   $('editorSpaceCancel').onclick=closeWindows;
-  $('editorSpaceForm').onsubmit=e=>{e.preventDefault();const name=$('editorSpaceName').value.trim();if(!name||spaceWarehouse.spaces.some(s=>s.name.trim().toLocaleLowerCase()===name.toLocaleLowerCase())){showError($('editorSpaceError'),'Escribe un nombre distinto para el estante o espacio.');return;}spaceWarehouse.spaces.push({name,products:[]});closeWindows({saved:true});showEditorSpace(null);};
-  $('editorWarehouseForm').onsubmit=e=>{e.preventDefault();try{const name=$('editorWarehouseName').value.trim(),image=warehousePhoto.get();if(!name||warehouseDraft.some(w=>w!==editingWarehouse&&w.empresa_id===warehouseCompany&&w.name.toLocaleLowerCase()===name.toLocaleLowerCase()))throw new Error('Escribe un nombre distinto para el almacén.');if(editingWarehouse)Object.assign(editingWarehouse,{name,image});else warehouseDraft.push({empresa_id:warehouseCompany,name,image,spaces:[{name:'Estante 01',products:[]}]});editorWarehouse=null;editorCompany=warehouseCompany;closeWindows({saved:true});renderEditor();}catch(error){showError($('editorWarehouseDialogError'),error.message);}};
+  $('editorSpaceForm').onsubmit=e=>{
+    e.preventDefault();
+    const spaces=rackPreview();if(!spaces)return;
+    const start=spaceWarehouse.spaces.length;
+    spaceWarehouse.spaces.push(...spaces);
+    editorQuery='';
+    editorOpenLevels.set(spaces[0],new Set([spaces[0].levels[0]]));
+    closeWindows({saved:true});showEditorSpace(start);
+    toast('Borrador creado. Pulsa Guardar estructura para confirmar.');
+  };
+  function rackDownloadButton(warehouse,space,compact=false){
+    const download=button(compact?'Excel':'Descargar Excel',async()=>{
+      download.disabled=true;
+      try{
+        if(!space.name.trim()||!warehouse.name.trim())throw Error('Completa los nombres del almacén y del andamio.');
+        if(warehouse.spaces.some(s=>s!==space&&rackKey(s.name)===rackKey(space.name)))throw Error('Ya hay otro andamio con ese nombre en el almacén.');
+        const catalog=new Map(state.products.map(p=>[p.id,p]));
+        const seen=new Set();
+        const products=space.products.map(item=>{
+          const product=catalog.get(item.productId)||item;
+          const key=JSON.stringify([rackKey(item.level),item.productId||rackKey(item.name)]);
+          if(!product.name.trim()||!item.level.trim())throw Error('Completa o quita las filas pendientes antes de descargar.');
+          if(seen.has(key))throw Error('Hay un producto repetido en el nivel '+item.level+'.');
+          seen.add(key);
+          return {name:product.name,sku:product.sku,unit:product.unit,level:item.level.trim()};
+        });
+        await window.RackExcel.download({
+          company:companyDraft.find(c=>c.id===warehouse.empresa_id)?.name,
+          warehouse:warehouse.name,rack:space.name,levels:spaceLevels(space),products,draft:editorIsDirty()
+        });
+      }catch(error){toast(error.message||'No se pudo descargar el Excel.');}
+      finally{download.disabled=false;}
+    },'ghost-button rack-excel');
+    download.title='Descargar Excel de '+space.name+' para conteo físico';
+    download.setAttribute('aria-label',download.title);
+    return editorActionIcon(download,'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>');
+  }
+  $('editorWarehouseForm').onsubmit=e=>{e.preventDefault();try{const name=$('editorWarehouseName').value.trim(),image=warehousePhoto.get();if(!name||warehouseDraft.some(w=>w!==editingWarehouse&&w.empresa_id===warehouseCompany&&w.name.toLocaleLowerCase()===name.toLocaleLowerCase()))throw new Error('Escribe un nombre distinto para el almacén.');if(editingWarehouse)Object.assign(editingWarehouse,{name,image});else warehouseDraft.push({empresa_id:warehouseCompany,name,image,spaces:[]});editorWarehouse=null;editorCompany=warehouseCompany;closeWindows({saved:true});renderEditor();}catch(error){showError($('editorWarehouseDialogError'),error.message);}};
   function openCompanyDialog(rename){editingCompany=rename?companyDraft.find(c=>c.id===editorCompany):null;deleteCompany.classList.toggle('hidden',!editingCompany);$('editorCompanyTitle').textContent=rename?'Editar empresa':'Crear empresa';$('editorCompanyName').value=editingCompany?.name||'';companyPhoto.set(editingCompany?.image);$('editorCompanyError').classList.add('hidden');openWindow(companyWindow);$('editorCompanyName').focus();}
   $('editorCompanyCancel').onclick=closeWindows;
   $('editorCompanyForm').onsubmit=e=>{e.preventDefault();let image;try{image=companyPhoto.get();}catch(error){showError($('editorCompanyError'),error.message);return;}const name=$('editorCompanyName').value.trim();if(!name||companyDraft.some(c=>c!==editingCompany&&c.name.toLocaleLowerCase()===name.toLocaleLowerCase())){showError($('editorCompanyError'),'Escribe un nombre distinto para la empresa.');return;}if(editingCompany)Object.assign(editingCompany,{name,image});else{const company={id:InventoryOffline.id(),name,image};companyDraft.push(company);editorCompany=company.id;}editorWarehouse=null;closeWindows({saved:true});renderEditor();};
@@ -1650,7 +1742,7 @@ window.InventoryRuns = (() => {
       }catch(error){toast(error.message||'No se pudo descargar la estructura.');}
       finally{download.disabled=false;}
     },'ghost-button');
-    download.title='Espacios uno debajo de otro, con ID, nivel, nombre y cantidad en blanco';
+    download.title='Descargar todos los andamios del almacén en CSV';
     return download;
   }
   function warehouseIconButton(control,label,path){
@@ -1670,7 +1762,7 @@ window.InventoryRuns = (() => {
     editor.classList.toggle('editing-space',editorSpace!==null);
     $('warehouseEditorTitle').textContent=selectedWarehouse?.name|| (selectedWarehouse?'Almacén sin nombre':'Almacenes');
     $('warehouseEditorClose').textContent=selectedWarehouse?'← Volver a almacenes':'← Volver a Gestión';
-    if(editorSpace!==null)$('warehouseEditorClose').textContent='← Volver a estantes';
+    if(editorSpace!==null)$('warehouseEditorClose').textContent='← Ver andamios';
     $('warehouseEditorAdd').classList.add('hidden');
     updateEditorDraftStatus();
     const body=$('warehouseEditorBody');body.replaceChildren();
@@ -1697,7 +1789,7 @@ window.InventoryRuns = (() => {
     }
     tabs.append(companyGrid);
     const addCompany=button('+',()=>openCompanyDialog(false),'ghost-button editor-company-add');addCompany.setAttribute('aria-label','Crear empresa');tabs.append(addCompany);
-    if(editorSpace===null)body.append(tabs);
+    if(editorWarehouse===null)body.append(tabs);
 
     if(editorWarehouse===null){
       const grid=node('div',undefined,'editor-warehouse-grid warehouse-map');
@@ -1705,7 +1797,7 @@ window.InventoryRuns = (() => {
         if(warehouse.empresa_id!==editorCompany)return;
         const choice=button('',()=>showEditorWarehouse(wi),'editor-warehouse-choice');
         const count=warehouse.spaces.reduce((total,space)=>total+space.products.length,0);
-        const spacesLabel=warehouse.spaces.length===1?'1 espacio':warehouse.spaces.length+' espacios';
+        const spacesLabel=warehouse.spaces.length===1?'1 andamio':warehouse.spaces.length+' andamios';
         choice.append(node('strong',warehouse.name||'Almacén sin nombre'),node('span',spacesLabel+' · '+count+(count===1?' asignación':' asignaciones'),'editor-warehouse-count'));
         if(warehouse.image){
           const photo=node('img',undefined,'editor-warehouse-photo');photo.src=warehouse.image;photo.alt='';choice.prepend(photo);
@@ -1713,7 +1805,7 @@ window.InventoryRuns = (() => {
           const plan=node('span',undefined,'rack-plan');
           for(const space of warehouse.spaces.slice(0,5)){
             const rack=node('span',undefined,'rack');
-            const levels=new Map();
+            const levels=new Map(spaceLevels(space).map(level=>[level,0]));
             for(const p of space.products)levels.set(p.level,(levels.get(p.level)||0)+1);
             rack.title=space.name+' · '+levels.size+' niveles';
             for(const [level,amount] of [...levels].slice(0,4)){
@@ -1725,7 +1817,7 @@ window.InventoryRuns = (() => {
             const bay=node('span',undefined,'bay');
             bay.append(rack,node('span',space.name));plan.append(bay);
           }
-          if(!warehouse.spaces.length)plan.textContent='Sin espacios';
+          if(!warehouse.spaces.length)plan.textContent='Sin andamios';
           if(warehouse.spaces.length>5)plan.append(node('span','+'+(warehouse.spaces.length-5)));
           choice.prepend(plan);
         }
@@ -1735,7 +1827,7 @@ window.InventoryRuns = (() => {
           warehouseIconButton(button('',()=>openWarehouseDialog(warehouse),'ghost-button'),'Editar nombre e imagen','<path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15Z"/>'),
           warehouseIconButton(structureDownloadButton(warehouse),'Descargar estructura (CSV)','<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>')
         );
-        actions.prepend(button('Ver espacios →',()=>showEditorWarehouse(wi),'open-racks'));
+        actions.prepend(button('Ver andamios →',()=>showEditorWarehouse(wi),'open-racks'));
         tile.append(choice,actions);grid.append(tile);
       });
       const add=button('',()=>$('warehouseEditorAdd').click(),'editor-warehouse-choice editor-add-warehouse');add.disabled=!editorCompany;add.setAttribute('aria-label','Agregar almacén');
@@ -1749,11 +1841,16 @@ window.InventoryRuns = (() => {
       const card=node('section',undefined,'editor-warehouse');
       const toolbar=node('div',undefined,'editor-structure-toolbar');
       const overview=node('div',undefined,'editor-structure-overview');
-      overview.append(node('span','ESTRUCTURA DEL ALMACÉN','eyebrow'),node('h2','Organiza tus espacios'),node('p',warehouse.spaces.length+' espacios · '+warehouse.spaces.reduce((total,space)=>total+space.products.length,0)+' productos en la estructura'));
-      toolbar.append(overview,structureDownloadButton(warehouse));if(editorSpace===null)card.append(toolbar);
-      const heading=node('div',undefined,'editor-heading');heading.append(editorInput(warehouse.name,'Nombre del almacén',v=>{warehouse.name=v;$('warehouseEditorTitle').textContent=v||'Almacén sin nombre';}),button('Quitar almacén',()=>{if(warehouse.spaces.some(s=>s.products.length)&&!confirm('¿Quitar este almacén y sus productos del boceto?'))return;warehouseDraft.splice(wi,1);showEditorWarehouse(null);},'ghost-button worker-delete'));if(editorSpace===null)card.append(heading);
+      overview.append(node('span',companyDraft.find(c=>c.id===warehouse.empresa_id)?.name,'eyebrow'),node('h2','Andamios'),node('p',warehouse.spaces.length+(warehouse.spaces.length===1?' andamio · ':' andamios · ')+warehouse.spaces.reduce((total,space)=>total+space.products.length,0)+' productos en la estructura'));
+      const create=button('+ Nuevo andamio',()=>openSpaceDialog(warehouse),'primary-button rack-create');
+      const csv=structureDownloadButton(warehouse);csv.textContent='Almacén (CSV)';
+      toolbar.append(overview,csv,create);if(editorSpace===null)card.append(toolbar);
+      const heading=node('div',undefined,'editor-heading');heading.append(editorInput(warehouse.name,'Nombre del almacén',v=>{warehouse.name=v;$('warehouseEditorTitle').textContent=v||'Almacén sin nombre';}),button('Quitar almacén',()=>{if(warehouse.spaces.some(s=>s.products.length)&&!confirm('¿Quitar este almacén y sus productos del boceto?'))return;warehouseDraft.splice(wi,1);showEditorWarehouse(null);},'ghost-button worker-delete'));if(editorSpace===null){
+        const settings=node('details',undefined,'rack-settings');
+        settings.append(node('summary','Editar almacén'),heading);
+        card.append(settings);
+      }
       if(editorSpace===null){
-        card.append(node('h2','Elige un estante o espacio'));
         const controls=node('div',undefined,'editor-space-tools');
         const searchLabel=node('label','Buscar andamio o producto');const search=node('input');search.type='search';search.id='editorSpaceSearch';search.value=editorQuery;search.placeholder='Nombre del espacio, producto o código';
         const searchField=node('span',undefined,'editor-search-field');editorActionIcon(searchField,'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>');searchField.append(search);searchLabel.append(searchField);
@@ -1764,7 +1861,16 @@ window.InventoryRuns = (() => {
         grid.classList.toggle('editor-space-list',editorView==='list');
         warehouse.spaces.forEach((space,si)=>{
           const choice=button('',()=>showEditorSpace(si),'editor-warehouse-choice');
-          choice.append(node('span','ESTANTE / ESPACIO','eyebrow'),node('strong',space.name||'Espacio sin nombre'),node('span',space.products.length+' productos','editor-warehouse-count'),node('span','Editar productos →','editor-warehouse-enter'));
+          const levels=spaceLevels(space);
+          const diagram=node('span',undefined,'rack-mini');
+          for(const level of levels.slice(0,5)){
+            const shelf=node('span');
+            const count=space.products.filter(p=>String(p.level)===level).length;
+            shelf.title='Nivel '+level+' · '+count+' productos';
+            for(let i=0;i<Math.min(6,count);i++)shelf.append(node('i'));
+            diagram.append(shelf);
+          }
+          choice.append(diagram,node('strong',space.name||'Andamio sin nombre'),node('span',levels.length+(levels.length===1?' nivel · ':' niveles · ')+space.products.length+(space.products.length===1?' producto':' productos'),'editor-warehouse-count'),node('span','Editar productos →','editor-warehouse-enter'));
           const tile=node('div',undefined,'editor-warehouse-tile editor-space-tile');
           tile._space=space;
           const actions=node('div',undefined,'editor-warehouse-actions');
@@ -1774,18 +1880,20 @@ window.InventoryRuns = (() => {
           },'ghost-button'),'Editar '+(space.name||'espacio'),'<path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15Z"/>');
           const remove=warehouseIconButton(button('',()=>removeEditorSpace(warehouse,space),'ghost-button worker-delete'),'Eliminar '+(space.name||'espacio'),'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>');
           const duplicate=warehouseIconButton(button('',()=>duplicateEditorSpace(warehouse,space),'ghost-button'),'Duplicar '+(space.name||'espacio'),'<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V3H3v13h5"/>');
-          actions.append(edit,duplicate,remove);tile.append(choice,actions);grid.append(tile);
+          actions.append(rackDownloadButton(warehouse,space,true),edit,duplicate,remove);tile.append(choice,actions);grid.append(tile);
         });
         const result=node('p',undefined,'muted-note');result.id='editorSpaceResults';result.setAttribute('role','status');
+        const catalogById=new Map(state.products.map(p=>[p.id,p]));
         const filter=()=>{editorQuery=search.value;const words=normalizeText(editorQuery).trim().split(/\s+/).filter(Boolean);let count=0;
-          for(const tile of grid.querySelectorAll('.editor-space-tile')){const space=tile._space;const haystack=normalizeText(space.name+' '+space.products.map(p=>{const catalog=state.products.find(c=>c.id===p.productId);return p.name+' '+(catalog?.sku||'')+' '+(catalog?.barcode||'');}).join(' '));const match=words.every(w=>haystack.includes(w));tile.hidden=!match;if(match)count++;}
-          result.textContent=count?'Mostrando '+count+' de '+warehouse.spaces.length+' espacios':'No se encontraron espacios. Prueba con otro nombre o código.';
+          for(const tile of grid.querySelectorAll('.editor-space-tile')){const space=tile._space;const haystack=normalizeText(space.name+' '+space.products.map(p=>{const catalog=catalogById.get(p.productId);return p.name+' '+(catalog?.sku||'')+' '+(catalog?.barcode||'');}).join(' '));const match=words.every(w=>haystack.includes(w));tile.hidden=!match;if(match)count++;}
+          result.hidden=count===warehouse.spaces.length;
+          result.textContent=count?'Mostrando '+count+' de '+warehouse.spaces.length+' andamios':'No se encontraron andamios. Prueba con otro nombre o código.';
         };search.oninput=filter;filter();card.append(result);
         const add=button('',()=>openSpaceDialog(warehouse),'editor-warehouse-choice editor-add-warehouse');
-        add.append(node('span','+','editor-add-symbol'),node('strong','Agregar estante o espacio'));grid.append(add);card.append(grid);body.append(card);return;
+        add.append(node('span','+','editor-add-symbol'),node('strong','Nuevo andamio'));grid.append(add);card.append(grid);body.append(card);return;
       }
       const navigation=node('div',undefined,'editor-space-navigation');
-      navigation.append(node('span','ESPACIOS DEL ALMACÉN','eyebrow'));
+      navigation.append(node('span','ANDAMIOS','eyebrow'));
       const previous=button('← Anterior',()=>showEditorSpace(editorSpace-1),'ghost-button');previous.disabled=editorSpace===0;
       const next=button('Siguiente →',()=>showEditorSpace(editorSpace+1),'ghost-button');next.disabled=editorSpace===warehouse.spaces.length-1;
       navigation.append(previous,node('span',(editorSpace+1)+' de '+warehouse.spaces.length,'editor-space-position'),next);card.append(navigation);
@@ -1796,15 +1904,14 @@ window.InventoryRuns = (() => {
         const identity=node('div',undefined,'editor-space-identity');
         const nameField=editorInput(space.name,'Nombre del andamio o espacio',v=>{space.name=v;});
         nameField.querySelector('input').maxLength=100;
-        const levelCount=new Set(space.products.map(p=>String(p.level))).size;
+        const levels=spaceLevels(space),levelCount=levels.length;
         identity.append(nameField,node('p',space.products.length+(space.products.length===1?' producto':' productos')+' · '+levelCount+(levelCount===1?' nivel':' niveles'),'editor-space-metrics'));
-        const remove=button('Eliminar espacio',()=>removeEditorSpace(warehouse,space),'ghost-button worker-delete');
+        const remove=button('Eliminar andamio',()=>removeEditorSpace(warehouse,space),'ghost-button worker-delete');
         editorActionIcon(remove,'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>');
-        top.append(identity,remove);section.append(top);
+        top.append(identity,rackDownloadButton(warehouse,space),remove);section.append(top);
         let openLevels=editorOpenLevels.get(space);if(!openLevels){openLevels=new Set();editorOpenLevels.set(space,openLevels);}
         const addProduct=level=>{const product={name:'',level};space.products.push(product);openLevels.add(level);renderEditor();const row=[...body.querySelectorAll('.editor-product')].find(row=>row._product===product);row?.querySelector('.editor-product-picker input')?.focus();};
-        const levels=[...new Set(space.products.map(product=>String(product.level)))].sort((a,b)=>b.localeCompare(a,undefined,{numeric:true}));
-        if(!levels.length)levels.push('1');
+
         section.append(node('p','Abre un nivel para editar sus productos. Arrastra desde ⋮⋮ o usa las flechas para ordenarlos dentro del nivel.','muted-note'));
         const groups=node('div',undefined,'editor-level-groups');section.append(groups);
         for(const level of levels){
@@ -1824,15 +1931,26 @@ window.InventoryRuns = (() => {
           row.ondragover=e=>{if(draggedProduct?.space!==space||draggedProduct.product===product||String(draggedProduct.product.level)!==level)return;e.preventDefault();e.dataTransfer.dropEffect='move';const below=e.clientY>row.getBoundingClientRect().top+row.offsetHeight/2;row.classList.toggle('drop-below',below);row.classList.toggle('drop-above',!below);};
           row.ondragleave=e=>{if(!row.contains(e.relatedTarget))row.classList.remove('drop-above','drop-below');};
           row.ondrop=e=>{e.preventDefault();if(draggedProduct?.space!==space||String(draggedProduct.product.level)!==level)return;const source=draggedProduct.product;const from=space.products.indexOf(source);const below=e.clientY>row.getBoundingClientRect().top+row.offsetHeight/2;let target=pi+(below?1:0);if(from<target)target--;draggedProduct=null;moveEditorProduct(space,source,target);row.classList.remove('drop-above','drop-below');};
-          const options=node('div',undefined,'editor-product-actions');const up=button('↑',()=>moveEditorProduct(space,product,previous));up.disabled=li===0;up.setAttribute('aria-label','Subir producto');const down=button('↓',()=>moveEditorProduct(space,product,next));down.disabled=li===levelProducts.length-1;down.setAttribute('aria-label','Bajar producto');options.append(up,down,button('Quitar',()=>{space.products.splice(space.products.indexOf(product),1);renderEditor();},'ghost-button worker-delete'));
+          const options=node('div',undefined,'editor-product-actions');const up=button('↑',()=>moveEditorProduct(space,product,previous));up.disabled=li===0;up.setAttribute('aria-label','Subir producto');const down=button('↓',()=>moveEditorProduct(space,product,next));down.disabled=li===levelProducts.length-1;down.setAttribute('aria-label','Bajar producto');options.append(up,down,button('Quitar',()=>{space.levels=levels;space.products.splice(space.products.indexOf(product),1);renderEditor();},'ghost-button worker-delete'));
           const levelField=editorInput(product.level,'Nivel',v=>product.level=v);
-          levelField.querySelector('input').onchange=()=>{product.level=product.level.trim()||level;openLevels.add(String(product.level));renderEditor();};
-          row.append(handle,editorProductPicker(product),levelField,node('span','Por contar','editor-count-status'),options);productList.append(row);
+          levelField.querySelector('input').onchange=()=>{space.levels=levels;product.level=product.level.trim()||level;openLevels.add(String(product.level));renderEditor();};
+          row.append(handle,editorProductPicker(product,space),levelField,node('span','Por contar','editor-count-status'),options);productList.append(row);
         });
           if(!levelProducts.length)productList.append(node('p','Todavía no hay productos en este nivel.','shelf-level-empty'));
-          content.append(button('+ Agregar producto',()=>addProduct(level),'ghost-button','add'));
+          const actions=node('div',undefined,'level-actions');
+          actions.append(button('+ Agregar producto',()=>addProduct(level),'ghost-button add-level-product','add'));
+          if(!levelProducts.length&&levels.length>1)actions.append(button('Quitar nivel vacío',()=>{
+            space.levels=levels.filter(v=>v!==level);openLevels.delete(level);renderEditor();
+          },'ghost-button worker-delete remove-level'));
+          content.prepend(actions);
         }
-        section.append(button('+ Agregar nivel',()=>{const numeric=levels.map(Number).filter(Number.isFinite);addProduct(String(Math.max(0,...numeric)+1));},'ghost-button editor-add-level','add'));
+        section.append(button('+ Agregar nivel',()=>{
+          let n=1;
+          while(levels.includes(String(n)))n++;
+          const level=String(n);
+          space.levels=[...levels,level];openLevels.add(level);renderEditor();
+          body.querySelector('.editor-level-card[data-level="'+level+'"] summary')?.focus();
+        },'ghost-button editor-add-level','add'));
         card.append(section);
       });
       body.append(card);
@@ -1890,7 +2008,7 @@ window.InventoryRuns = (() => {
             if(!level||level.length>40)throw new Error(`Completa el nivel de «${title}» en «${name} / ${spaceName}» (máximo 40 caracteres).`);
             return {name:title,level,evidenceImage:p.evidenceImage||'',productId:p.productId||state.products.find(x=>x.name.toLocaleLowerCase()===title.toLocaleLowerCase())?.id||null};
           });
-          return {id:s.id,name:spaceName,products};
+          return {id:s.id,name:spaceName,levels:spaceLevels(s),products};
         })};
       });
       const saved=await api('/api/inventories/layout','POST',{layout,empresas:companyDraft,expectedRevision:layoutRevision});checkEditorResponse(saved);

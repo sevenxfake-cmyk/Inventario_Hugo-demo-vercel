@@ -1,13 +1,13 @@
 @font-face{font-family:Inter;src:url(/assets/inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
 html[data-desktop-theme] body.workspace-organized{
-  --rail:234px;--pad:clamp(20px,2.4vw,46px);--gap:20px;--accent:#116953;--soft:#e3f4ea;
-  --ink:#182c27;--muted:#64746e;--line:#dce4df;--surface:#fff;--bg:#f3f6f3;--surface-soft:#f6f8f6;
+  --rail:234px;--pad:clamp(20px,2.4vw,46px);--gap:20px;--accent:#006b4c;--soft:#e6f6ee;
+  --ink:#132f2b;--muted:#586d69;--line:#dce6e2;--surface:#fff;--bg:#f5f8f7;--surface-soft:#f6f8f6;
   --brand:var(--accent);--brand-dark:#0d4939;--desktop-body:13px;
   color:var(--ink);background:var(--bg);font-family:Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums
 }
 html[data-desktop-theme=dark] body.workspace-organized{
-  --ink:#e7f5ee;--muted:#a8bdb5;--line:#334d45;--surface:#182d27;--bg:#10211d;
-  --surface-soft:#1f3a31;--accent:#9ce6bc;--soft:#254336;color-scheme:dark
+  --ink:#f1fbf6;--muted:#a4c0b9;--line:#2e4c45;--surface:#132c29;--bg:#0a1c1b;
+  --surface-soft:#1f3a31;--accent:#83efbd;--soft:#1d4037;color-scheme:dark
 }
 .workspace-organized #syncBanner,.workspace-organized #sideRail :is(.workspace-switch,#openPassword),.workspace-organized .workspace-path,
 .workspace-organized #workspaceStatus:empty,.workspace-organized #managerFind{display:none!important}
@@ -206,10 +206,10 @@ html[data-desktop-theme] body.workspace-organized #productWindow #saveProduct{ba
   #workspaceContent>*,#stockDialog[open]{animation:arrive .23s ease-out}
   @keyframes arrive{from{opacity:.25;transform:translateY(4px)}to{opacity:1;transform:none}}
 }
-html[data-desktop-theme] body.workspace-organized .login-submit{background:#116953!important;border-color:#105c49!important;color:white!important}
-.workspace-organized .login-brand .brand-dot{color:#c8f879}
+html[data-desktop-theme] body.workspace-organized .login-submit{background:#006b4c!important;border-color:#105c49!important;color:white!important}
+.workspace-organized .login-brand b{color:#cbf574}
 @font-face{font-family:Manrope;src:url(/assets/manrope.woff2) format("woff2");font-weight:200 800;font-display:swap}
-body.workspace-organized{--head:Manrope,Inter,sans-serif}
+body.workspace-organized{--head:Inter,sans-serif}
 #sideRail .side-brand strong{color:var(--ink)!important;font:800 24px/1 var(--head);letter-spacing:-1.3px}
 #sideRail .side-brand strong span{display:block;font:550 11px Inter,sans-serif;letter-spacing:.02em;color:var(--muted);margin-top:3px}
 #sideRail .brand-mark.small{height:38px;width:38px}
@@ -244,20 +244,20 @@ html[data-desktop-theme] #sideRail #demoInfo span{font-size:12px;color:var(--ink
 #workspaceContent h1,#workspaceContent h2,.workspace-organized .runs-page h1,.workspace-organized .runs-page h2,#stockDialog h2{font-family:var(--head)}
 #workspaceContent .overview{
   position:relative;overflow:hidden;isolation:isolate;padding:32px clamp(26px,3vw,50px);border-radius:17px;
-  background:linear-gradient(107deg,#0a392f 5%,#104d3e 62%,#11604d);color:white
+  background:radial-gradient(ellipse at 80% 100%,#097760,transparent 60%),linear-gradient(115deg,#05382f,#034f41);color:white
 }
 .overview::before{content:"";position:absolute;inset:0;z-index:-1;background-image:linear-gradient(22.3deg,transparent 49%,#a1fbd81f 50%,transparent 51%),linear-gradient(-22.3deg,transparent 49%,#a1fbd81f 50%,transparent 51%);background-size:86px 35.3px;mask-image:linear-gradient(90deg,transparent 32%,black)}
 #workspaceContent .overview .web-heading h1{color:white;font-size:clamp(26px,2.3vw,36px)!important;font-weight:690;letter-spacing:-.045em}
-#workspaceContent .warehouse-plan{position:absolute;top:0;bottom:0;right:1%;width:46%;padding:0;background:none;border:0;cursor:pointer}
-.warehouse-plan img{width:100%;height:100%;object-fit:contain;display:block;transition:transform .4s ease}
+#workspaceContent .warehouse-plan{position:absolute;top:0;bottom:0;right:0;width:49%;padding:0;background:none;border:0;cursor:pointer}
+.warehouse-plan img{width:100%;height:100%;object-fit:cover;object-position:55% 60%;display:block;transition:transform .4s ease}
 .warehouse-plan:hover img{transform:scale(1.025)}
 .kpis{display:flex;align-items:center;margin:23px 0 27px}
 #workspaceContent .kpis button{padding:0 clamp(16px,1.95vw,36px);background:none;text-align:left;font-size:12px;font-weight:440;color:#c2dcd1;border:0;border-left:1px solid #d6efdb38;cursor:pointer}
 #workspaceContent .kpis button:first-child{padding-left:0;border:0}
 .kpis strong{display:block;color:#fff;font:710 clamp(24px,2.15vw,36px)/1.2 var(--head);font-variant-numeric:tabular-nums;letter-spacing:-.035em;margin-bottom:5px}
-#workspaceContent .kpis button:hover,#workspaceContent .kpis button:hover strong{color:#d7fe97}
+#workspaceContent .kpis button:hover,#workspaceContent .kpis button:hover strong{color:#dfff9f}
 .overview-actions{display:flex;gap:24px;align-items:center}
-html[data-desktop-theme] #workspaceContent .overview #newMove{color:#0b3529!important;background:#d0f884!important;border:none!important;box-shadow:none;font-weight:660}
+html[data-desktop-theme] #workspaceContent .overview #newMove{color:#083c2c!important;background:#cbf574!important;border:none!important;box-shadow:none;font-weight:660}
 #workspaceContent .overview .web-link{color:white;font-weight:550;font-size:13px}
 .floor{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(340px,1fr);gap:var(--gap);align-items:start}
 .floor :is(.shelf,.category-chart,.directory){background:var(--surface);border-radius:15px;border:1px solid var(--line);padding:22px 24px 12px;min-width:0}
@@ -454,4 +454,94 @@ html[data-desktop-theme] body.workspace-organized #appShell #warehouseEditor .wa
   .shelf-category{display:none}
   #workspaceContent .kpis button{font-size:10px}
   #workspaceContent .kpis button:first-child{padding-left:0}
+}
+
+/* Identidad de la tienda Eureka Clean */
+html[data-desktop-theme] body.workspace-organized #sideRail .side-brand{gap:6px;padding:0 6px}
+#sideRail .side-brand .brand-mark.small{width:30px;height:45px;flex:none;background:none;overflow:visible}
+#sideRail .side-brand strong{font-size:23px;letter-spacing:-.065em}
+#sideRail .side-brand b,.mobile-logo b{font-weight:570;color:var(--accent)}
+html[data-desktop-theme=dark] :is(.side-brand,.mobile-logo) img{filter:drop-shadow(0 0 1px #fff9)}
+.mobile-logo{display:none}
+#workspaceContent .overview .warehouse-plan{mask-image:linear-gradient(90deg,transparent,#000 38%);overflow:hidden}
+#workspaceContent .overview #newMove:hover{background:#dfff9f!important}
+@media(max-width:965px){
+  #workspaceContent .overview .warehouse-plan{width:43%;height:100%;top:0}
+  #workspaceContent .overview .kpis{position:relative;width:fit-content;background:#05382fdb;padding:10px 10px 10px 0;border-radius:8px}
+}
+@media(max-width:760px){
+  .workspace-organized .breadcrumb strong{display:none}
+  .mobile-logo{display:flex;align-items:center;letter-spacing:-.065em;font-weight:800;font-size:19px;color:var(--ink)}
+  .mobile-logo img{margin-right:4px}
+}
+@media(max-width:600px){
+  #workspaceContent .overview .warehouse-plan{height:65%;width:47%;mask-image:linear-gradient(90deg,transparent,black 32%),linear-gradient(0deg,transparent,black 34%);mask-composite:intersect}
+  #workspaceContent .overview .kpis{background:none;width:auto;padding:14px 0 0;border-radius:0}
+}
+/* Andamios */
+#editorSpaceWindow{width:min(94vw,485px);max-height:92dvh;overflow:auto;padding:25px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:18px}
+#rackLocation{color:var(--accent);margin:0 0 6px;overflow-wrap:anywhere}
+#editorSpaceTitle{font:750 25px/1.2 var(--head);letter-spacing:-.04em;margin:0 0 20px;color:var(--ink)}
+#editorSpaceForm{display:grid;gap:16px}
+#editorSpaceForm label{display:grid;gap:6px;font-size:13px;font-weight:600;color:var(--ink)}
+#editorSpaceForm input{min-width:0;width:100%;height:43px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:0 12px;font:500 16px Inter,sans-serif}
+#editorSpaceForm .window-actions{margin:0;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.rack-fields{display:grid;grid-template-columns:2fr 3fr;gap:12px}
+.rack-fields label{min-width:0}
+.rack-preview{display:flex;align-items:center;background:var(--soft);padding:18px;gap:20px;border-radius:11px}
+#rackDrawing{flex:none;width:72px;border-inline:3px solid var(--accent);color:var(--accent);font:650 10px Inter;text-align:center}
+#rackDrawing>*{display:block;border-bottom:3px solid var(--accent);line-height:16px}
+#rackSummary{display:grid;gap:7px;overflow-wrap:anywhere;font-size:14px}
+#rackSummary span,#editorSpaceForm .rack-help{font:450 13px/1.5 Inter;color:var(--muted);margin:0}
+#warehouseEditor .editor-structure-overview{margin-right:auto}
+#warehouseEditor .editor-structure-toolbar{gap:10px;flex-wrap:wrap;margin-bottom:14px;padding-bottom:16px}
+#warehouseEditor .rack-settings{font-size:12px;color:var(--muted);margin-bottom:14px}
+.rack-settings summary{cursor:pointer;width:fit-content}
+#warehouseEditor .editor-space-grid{margin-top:15px}
+#warehouseEditor .editor-space-tile .editor-warehouse-actions{flex-wrap:wrap;gap:5px;padding:0 14px 14px}
+#warehouseEditor .editor-space-list .editor-warehouse-actions{padding:14px}
+#warehouseEditor .editor-space-tile .editor-warehouse-actions .editor-warehouse-icon{width:36px;height:37px;min-height:37px;flex:0 0 36px}
+#warehouseEditor .rack-excel{display:inline-flex;gap:6px;justify-content:center;align-items:center;white-space:nowrap;flex:none}
+#warehouseEditor .editor-space-tile .rack-excel{margin-right:auto;padding:5px 10px;min-height:37px}
+#warehouseEditor .editor-space-grid:not(.editor-space-list) .editor-space-tile>.editor-warehouse-choice{display:grid;grid-template-columns:62px 1fr;grid-template-rows:auto auto auto;column-gap:14px;align-content:center;text-align:left;min-height:134px;padding:14px 16px;overflow-wrap:anywhere}
+#warehouseEditor .editor-space-tile .editor-warehouse-choice strong{font:720 18px/1.2 var(--head);letter-spacing:-.025em}
+#warehouseEditor .editor-space-tile .editor-warehouse-enter{font-size:12px;color:var(--accent)}
+.rack-mini{display:grid;grid-row:1/4;align-self:center;gap:2px;width:59px;border-inline:3px solid var(--accent);padding-bottom:4px}
+.rack-mini span{display:flex;justify-content:center;align-items:end;gap:2px;height:15px;border-bottom:3px solid var(--accent)}
+.rack-mini i{background:var(--accent);opacity:.65;width:6px;height:9px}
+.rack-mini i:nth-child(3n){background:#7ebe44;height:7px}
+.editor-space-list .rack-mini{display:none}
+#warehouseEditor .editor-space-header{gap:12px;flex-wrap:wrap}
+#warehouseEditor .level-actions{display:flex;gap:10px;flex-wrap:wrap;padding:10px 0}
+#warehouseEditor .editor-space-identity{min-width:0}
+@media(max-width:650px){
+  #warehouseEditor .editor-structure-toolbar{display:grid;grid-template-columns:1fr 1.1fr}
+  #warehouseEditor .editor-structure-overview{grid-column:1/-1}
+  #warehouseEditor .editor-structure-toolbar button{font-size:12px;padding:9px 5px}
+  #warehouseEditor .editor-space-header{flex-direction:row}
+  #warehouseEditor .editor-space-header>button{flex:1;font-size:12px;padding-inline:6px}
+  #warehouseEditor .editor-space-identity{flex:1 1 100%}
+  #editorSpaceWindow{padding:18px}
+}
+#warehouseEditor .office-heading-copy,#warehouseEditor .editor-structure-overview{overflow-wrap:anywhere}
+html[data-desktop-theme] body.workspace-organized #warehouseEditor .office-heading-copy>p:last-child:not(.eyebrow){color:var(--muted)}
+#warehouseEditor .editor-space-header .worker-delete,#warehouseEditor .level-actions .remove-level{color:var(--muted)!important}
+#warehouseEditor .editor-space-header .worker-delete:hover,#warehouseEditor .level-actions .remove-level:hover{color:#c64343!important}
+@media(max-width:980px){
+  html[data-desktop-theme] body.workspace-organized #warehouseEditor>.office-heading{flex-direction:column;gap:9px;margin-bottom:14px;padding:10px 0}
+  html[data-desktop-theme] body.workspace-organized #warehouseEditor .office-heading .editor-navigation-actions{padding-top:0;width:100%}
+  #warehouseEditor .editor-navigation-actions button{flex:1;padding-inline:6px;font-size:12px}
+  #warehouseEditor .editor-navigation .office-heading-copy>p:last-child{display:none}
+  #warehouseEditor .editor-structure-overview{flex-basis:100%}
+  #warehouseEditor .editor-structure-toolbar button{flex:1}
+  #warehouseEditor .editor-structure-toolbar{align-items:stretch}
+  #warehouseEditor .editor-space-navigation{padding:5px 0}
+  #warehouseEditor .editor-space-navigation>.eyebrow{display:none}
+  #warehouseEditor .editor-space-navigation{justify-content:space-between}
+}
+@media(max-width:370px){
+  #warehouseEditor .editor-space-navigation{gap:5px}
+  #warehouseEditor .editor-space-navigation button{padding:6px;font-size:12px}
+  #warehouseEditor .editor-space-header>button{white-space:normal}
+  .mobile-logo{font-size:16px}
 }
