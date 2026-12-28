@@ -1027,6 +1027,7 @@ async function login(event) {
 }
 
 function showApp() {
+  if(window.teamMode)window.onTeamLogin(state.user);
   els.loginScreen.classList.add("hidden");
   els.appShell.classList.remove("hidden");
   els.sessionWorkerName.textContent = state.user.name;
@@ -1067,6 +1068,7 @@ async function logout() {
   if (pendingEntries.length) { toast('Primero sincroniza o revisa los conteos pendientes de esta cuenta.',true); openWindow(document.getElementById('syncWindow')); return; }
   try { await api("/api/logout", "POST"); }
   catch (error) { toast(error.message, true); return; }
+  if(window.teamMode){window.parent.location.reload();return;}
   await InventoryOffline.forget(); showLogin();
 }
 
@@ -1145,7 +1147,7 @@ async function requestApi(path, method = "GET", body) {
   try {
     const headers=body ? { "Content-Type": "application/json" } : {};
     if(requestUser?.role==='admin'&&method!=='GET')headers['X-Inventory-Undo']='1';
-    response = await fetch(path, { method, credentials: "same-origin", cache: "no-store", headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15000) });
+    response = window.teamMode ? await window.teamRequest(path,method,body,state.restoreEpoch) : await fetch(path, { method, credentials: "same-origin", cache: "no-store", headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15000) });
   } catch { releaseOnline=false; renderReleaseStatus(); const error=new Error("No se pudo conectar con el servidor. Tus conteos locales permanecen en este equipo."); error.network=true; throw error; }
   if (!(response.headers.get("Content-Type") || "").toLowerCase().includes("application/json")) {
     if (response.status === 404 || response.status === 405 || response.ok) {
@@ -1214,6 +1216,14 @@ async function refreshState(force = false) {
   finally { refreshPending = null; }
 }
 function showLogin() {
+  if(window.teamMode&&state.user){
+    // La sesión finalizó. No reutilizar el inventario ni los borradores de esta cuenta al entrar con otra.
+    state.user=null;
+    document.querySelectorAll('dialog[open]').forEach(el=>el.close());
+    els.appShell.classList.add('hidden');
+    window.parent.location.reload();
+    return;
+  }
   InventoryFormGuard.reset();
   clearAdminUndo();
   backgroundReady=false; backgroundOwner=null;
@@ -1694,7 +1704,7 @@ document.addEventListener("keydown", (event) => {
 });
 els.todayDate.textContent = new Intl.DateTimeFormat("es-PE", { timeZone: "America/Lima", day:"numeric", month:"long", year:"numeric" }).format(new Date());
 window.addEventListener("resize", () => { if (state.user?.role === 'admin' && !els.appShell.classList.contains("hidden")) renderCharts(); });
-setInterval(() => { if (state.user && !document.hidden && !submitting) refreshState().catch(() => {}); }, 5000);
+setInterval(() => { if (state.user && !document.hidden && !submitting) refreshState().catch(() => {if(window.teamMode)toast('No se pudo actualizar el inventario. Revisa la conexión.',true);}); }, window.teamMode?120000:5000);
 window.addEventListener("focus", () => { if (state.user) refreshState().catch(() => {}); });
 bootInventory();
 

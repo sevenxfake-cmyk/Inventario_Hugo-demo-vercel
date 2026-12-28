@@ -2266,6 +2266,7 @@ window.InventoryRuns = (() => {
   setInterval(()=>{
     if(owner!==state.user?.id){connectionOffline=false;downloadedAt=0;downloadedGrants={};lastServerSync=0;owner=state.user?.id;historyRenderKey=null;close();listing=null;rowEdit=null;picked=null;lastPulse=0;if(state.user&&isWorker())open();}
     if(!state.user||document.hidden)return;
+    if(window.teamMode)return;
     if(Date.now()-lastAssignmentPoll>3000)refreshAssignments();
     if(Date.now()-lastPulse>10000)pulse();
     if(opened&&!isWorker()){renderBackupClock();if(Date.now()-lastBackupPoll>3000)loadBackups();}

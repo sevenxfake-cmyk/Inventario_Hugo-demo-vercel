@@ -54,6 +54,7 @@ async function observeSyncAttempt(owner,before,outcome){
 }
 
 async function cacheInventory() {
+  if(window.teamMode)return;
   if (!state.user) return;
   if(InventoryOffline.native && (backgroundOwner!==state.user.id || !backgroundReady)) {
     try {await InventoryOffline.bind(state.user.id);backgroundOwner=state.user.id;backgroundReady=true;}
@@ -122,6 +123,7 @@ async function saveDurableCount(payload) {
   return {product,pending:Boolean(remaining)};
 }
 async function syncCounts() {
+  if(window.teamMode)return;
   if (syncRunning) return syncRunning;
   if (!state.user) return;
   const owner=state.user.id;
@@ -234,7 +236,7 @@ function renderQueue() {
   });
 }
 async function bootInventory() {
-  if(!InventoryOffline.native){
+  if(!window.teamMode&&!InventoryOffline.native){
     try{
       const health=await fetch('/api/health',{cache:'no-store'}).then(r=>r.json());
       if(health.resetToken&&localStorage.getItem('inventory-reset-token')!==health.resetToken){
@@ -247,7 +249,7 @@ async function bootInventory() {
   try {
     const result=await api('/api/session');state.user=result.user;await refreshState(true);showApp();await syncCounts();
   } catch(error) {
-    if(error.network) {
+    if(error.network&&!window.teamMode) {
       try {
         const cached=await InventoryOffline.snapshot();
         if(cached?.user && Date.now()-cached.savedAt<7*24*60*60*1000) {

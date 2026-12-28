@@ -25,7 +25,8 @@ function installWebInventory({esc,icon,exportCSV,table,paginate,go}){
   doc.body.append(finder);
   const notice=doc.createElement('button');
   notice.id='demoInfo';notice.innerHTML=icon('i-connection')+'<span>Demo local<small>Datos en este navegador</small></span>';
-  notice.onclick=()=>go('settings');
+  if(win.teamMode)notice.innerHTML=icon('i-connection')+'<span>Equipo en línea<small>Actualizar existencias</small></span>';
+  notice.onclick=()=>win.teamMode&&win.teamAccount?.role!=='admin'?win.refreshState(true).then(()=>win.toast('Datos actualizados.')).catch(e=>win.toast(e.message,true)):go('settings');
   doc.querySelector('.sidebar-bottom').prepend(notice);
   doc.querySelector('.side-footer>div:nth-child(2)>span').textContent='Administrador';
   const username=$('sessionWorkerName');
@@ -220,9 +221,9 @@ function installWebInventory({esc,icon,exportCSV,table,paginate,go}){
   }
   let selection='all';
   // Initial shortcuts use stable product IDs, even when a code is edited.
-  const favoriteKey='hugo.shortcuts.v1';
+  const favoriteKey=win.teamMode?'eureka.team.shortcuts':'hugo.shortcuts.v1';
   const initialFavorites=['prod-729','prod-1270','prod-975','prod-840','prod-2082','prod-96','prod-1555','prod-701','prod-1253'];
-  let favorites=initialFavorites;
+  let favorites=win.teamMode?[]:initialFavorites;
   try{
     const saved=JSON.parse(localStorage.getItem(favoriteKey));
     if(Array.isArray(saved))favorites=saved;
@@ -359,7 +360,7 @@ function installWebInventory({esc,icon,exportCSV,table,paginate,go}){
     draw();
   }
   function movements(){
-    host.innerHTML=heading('Movimientos','Historial de cambios del catálogo en este navegador.',newMove)+`
+    host.innerHTML=heading('Movimientos',win.teamMode?'Historial de cambios del equipo.':'Historial de cambios del catálogo en este navegador.',newMove)+`
       <section class="web-card stock-panel"><header>
       <input id="logSearch" type="search" aria-label="Filtrar movimientos" placeholder="Producto, código o tipo">
       <button class="web-link" id="logExport">Exportar CSV</button></header>
@@ -379,7 +380,9 @@ function installWebInventory({esc,icon,exportCSV,table,paginate,go}){
     $('logSearch').value=filters.log||'';draw();
   }
   function settings(){
-    host.innerHTML=heading('Configuración','Preferencias de este navegador.')+`
+    if(win.teamMode){renderTeamSettings({host,doc,win,esc,theme,heading});return;}
+    host.innerHTML=heading('Configuración','Preferencias de este navegador.')+
+      '<div class="web-card web-info"><h2>Inventario de equipo</h2><p>Accede con tu cuenta al inventario compartido. El contenido de esta demo se mantiene en este navegador.</p><a class="web-primary" target="_top" href="/?equipo">Abrir inventario de equipo →</a></div>'+`
       <div class="web-card web-info"><h2>Apariencia</h2><p>Elige el tema de la aplicación.</p>
         <button class="web-secondary" id="themeChoice">Cambiar tema</button></div>
       <div class="web-card web-info"><h2>Datos de demostración</h2>
@@ -398,6 +401,10 @@ function installWebInventory({esc,icon,exportCSV,table,paginate,go}){
     };
   }
   function support(){
+    if(win.teamMode){
+      host.innerHTML=heading('Ayuda','Inventario compartido de Eureka Clean')+'<div class="web-card web-info"><h2>Movimientos de stock</h2><p>Una entrada suma, una salida resta y un conteo reemplaza el total de todas las ubicaciones. Revisa el saldo antes de guardar. Si otro usuario cambió el producto, vuelve a consultarlo antes de registrar la operación.</p><h2>Datos de equipo</h2><p>Los cambios guardados se comparten por internet. Los borradores de almacenes quedan en el navegador de su autor. Se hacen respaldos diarios de los datos guardados. El administrador puede revisarlos en Configuración.</p></div>';
+      return;
+    }
     host.innerHTML=heading('Ayuda','Guía rápida del inventario de demostración.')+`<div class="workspace-help">
       <details open><summary>¿Cómo registro un movimiento?</summary><p>En Inicio elige Nuevo movimiento. Selecciona un producto y registra la cantidad. Una entrada suma, una salida resta y el conteo físico reemplaza el stock global por la cantidad contada, incluso si es cero.</p></details>
       <details><summary>¿Dónde edito los productos?</summary><p>En Productos toca la estrella para añadir o quitar favoritos del inicio. Abre el menú de cada producto para editarlo o retirarlo. Al crear un producto puedes dejar el código vacío para generar uno. En Almacenes asigna productos por andamio y nivel.</p></details>

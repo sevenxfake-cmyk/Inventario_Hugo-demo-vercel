@@ -1,5 +1,23 @@
 # Inventario Eureka Clean
 
+[Inventario de equipo](https://inventario-hugo-demo-vercel.vercel.app/?equipo) · [Demo local](https://inventario-hugo-demo-vercel.vercel.app/)
+
+## Inventario de equipo
+
+El modo de equipo requiere conexión y credenciales individuales. En la primera visita, el propietario del proyecto elige **Activar por primera vez**, copia el valor privado de `EUREKA_ACTIVACION` de Vercel y define el usuario y la contraseña del administrador. Una vez creada la cuenta, el código ya no sirve para registrar administradores. Conserva la contraseña en un gestor de contraseñas.
+
+En **Configuración** puedes crear y retirar accesos de operador. El operador consulta existencias y registra movimientos. Las sesiones duran ocho horas. Los controles de acceso se aplican en el servidor.
+
+Al iniciar el inventario vacío puedes cargar los 2278 productos con stock en cero, crearlos manualmente o importar el inventario guardado en este navegador. Revisa las cantidades ficticias antes de importar. Las cuentas, las sesiones, los borradores, los favoritos y los cierres de ejemplo permanecen separados. Si otra persona guarda mientras editas, actualiza el inventario antes de repetir una operación.
+
+### Respaldos y límites de la prueba
+
+- La función de Vercel abre una base SQLite en memoria, lee la última versión del archivo privado de Vercel Blob sin caché y publica cada cambio condicionado a su ETag. Cada escritura reemplaza la base comprimida completa. Adecuado para una prueba de bajo volumen. El inventario en JSON se limita a 3,65 MB y se aplican las cuotas del proveedor.
+- El cron diario de las 08:00 UTC crea una copia privada comprimida con 30 días de conservación. El administrador también puede generar, descargar y restaurar copias. La restauración requiere escribir `RESTAURAR` y crea una copia previa. Las copias no contienen cuentas, claves, sesiones ni borradores locales. Conserva una descarga independiente para cubrir la pérdida del almacén privado.
+- Para una instalación propia, usa Node con `node:sqlite` y soporte de serialize/deserialize, un almacén Blob privado, `BLOB_READ_WRITE_TOKEN`, un secreto aleatorio `CRON_SECRET` y otro independiente `EUREKA_ACTIVACION`, solo en producción. No subas secretos al repositorio. Prueba los límites y el plan de alojamiento antes de cualquier uso comercial.
+
+## Demo local
+
 Demo web de inventario para computadora y celular. El inicio muestra el catálogo actual, las unidades en stock, los almacenes y los productos que requieren reposición.
 
 ## Cómo usar la demo
