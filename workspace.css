@@ -545,3 +545,18 @@ html[data-desktop-theme] body.workspace-organized #warehouseEditor .office-headi
   #warehouseEditor .editor-space-header>button{white-space:normal}
   .mobile-logo{font-size:16px}
 }
+
+#runDecisionWindow.structure-removal{width:min(480px,calc(100vw - 28px));border-radius:16px}
+#runDecisionWindow.structure-removal .run-decision-product{background:var(--soft);border-color:var(--line)}
+#runDecisionWindow.structure-removal .run-decision-product strong{color:var(--ink);font-size:17px}
+#runDecisionWindow.structure-removal .run-decision-facts{color:var(--accent);gap:6px 14px}
+html[data-desktop-theme] body.workspace-organized #runDecisionWindow.structure-removal #runDecisionConfirm{background:#b52e36!important;color:white!important;border-color:#b52e36!important}
+html[data-desktop-theme] body.workspace-organized #runDecisionWindow.structure-removal #runDecisionConfirm:hover{background:#94242b!important}
+#runDecisionWindow.structure-removal #runDecisionCancel:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:650px){
+  #warehouseEditor .editor-navigation-actions #editorUndoSpace{flex-basis:100%;order:1}
+  #runDecisionWindow.structure-removal .window-actions{display:grid;grid-template-columns:1fr 1.5fr}
+  #runDecisionWindow.structure-removal .window-actions button{padding:8px 5px}
+}
+#runDecisionWindow.structure-removal .window-titlebar{background:transparent}
+#runDecisionWindow.structure-removal .run-decision-facts span{overflow-wrap:anywhere}

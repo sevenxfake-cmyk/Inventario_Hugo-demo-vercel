@@ -67,16 +67,23 @@ window.InventoryRuns = (() => {
     return photo;
   }
   const decisionWindow=node('section',undefined,'floating-window run-decision-window hidden');decisionWindow.id='runDecisionWindow';decisionWindow.tabIndex=-1;
-  decisionWindow.setAttribute('role','dialog');decisionWindow.setAttribute('aria-modal','true');decisionWindow.setAttribute('aria-labelledby','runDecisionTitle');decisionWindow.setAttribute('aria-describedby','runDecisionMessage');
+  decisionWindow.setAttribute('role','dialog');decisionWindow.setAttribute('aria-modal','true');decisionWindow.setAttribute('aria-labelledby','runDecisionTitle');decisionWindow.setAttribute('aria-describedby','runDecisionProduct runDecisionMessage');
   decisionWindow.innerHTML=`<div class="window-titlebar"><div><p class="eyebrow">GESTIÓN DE INVENTARIO</p><h2 id="runDecisionTitle"></h2></div><button id="runDecisionClose" type="button" class="icon-button" aria-label="Cerrar confirmación" data-action-tone="neutral">×</button></div>
     <div id="runDecisionProduct" class="run-decision-product"></div><p id="runDecisionMessage" class="run-decision-message"></p>
     <div class="window-actions"><button id="runDecisionCancel" type="button" class="ghost-button" data-action-tone="neutral">Cancelar</button><button id="runDecisionConfirm" type="button" class="primary-button decision-approve"></button></div>`;
   document.body.append(decisionWindow);
   let pendingDecision=null;
-  function confirmDecision({title,message,label,row,reject=false}){
+  function confirmDecision({title,message,label,row,impact,reject=false}){
     if(pendingDecision)pendingDecision(false);
     $('runDecisionTitle').textContent=title;$('runDecisionMessage').textContent=message;
-    const product=$('runDecisionProduct');product.replaceChildren();product.classList.toggle('hidden',!row);
+    const product=$('runDecisionProduct');product.replaceChildren();product.classList.toggle('hidden',!row&&!impact);
+    decisionWindow.classList.toggle('structure-removal',!!impact);
+    if(impact){
+      const info=node('div'),facts=node('div',undefined,'run-decision-facts');
+      facts.append(...impact.facts.map(text=>node('span',text)));
+      info.append(node('strong',impact.name),node('small',impact.location),facts);
+      product.append(info);
+    }
     if(row){
       // Keep the original node: productPhoto resolves its source asynchronously
       // and attaches load/error handlers that cloneNode does not preserve.
@@ -1479,15 +1486,46 @@ window.InventoryRuns = (() => {
       editorStorageError=false;
     }catch{editorStorageError=true;}
   }
-  function removeEditorSpace(warehouse,space){
-    const index=warehouse.spaces.indexOf(space);if(index<0)return;
-    warehouse.spaces.splice(index,1);editorDeleted.push({warehouse,space,index});
-    showEditorSpace(null);
+  async function requestEditorRemoval(warehouse,space=null){
+    if(editorSaving||pendingDecision||editorOwner!==state.user?.id)return;
+    const affected=space?[space]:warehouse.spaces;
+    const levels=affected.reduce((n,s)=>n+spaceLevels(s).length,0);
+    const products=affected.reduce((n,s)=>n+s.products.length,0);
+    const type=space?'andamio':'almacén';
+    const name=(space||warehouse).name.trim()||type+' sin nombre';
+    const company=companyDraft.find(c=>c.id===warehouse.empresa_id)?.name;
+    const location=[company,space&&warehouse.name].filter(Boolean).join(' · ');
+    const facts=[
+      levels+(levels===1?' nivel':' niveles'),
+      products+(products===1?' asignación de producto':' asignaciones de productos')
+    ];
+    if(!space)facts.unshift(affected.length+(affected.length===1?' andamio':' andamios'));
+    const accepted=await confirmDecision({
+      title:'¿Eliminar el '+type+' completo?',
+      impact:{name,location,facts},
+      message:'Se quitará del borrador con todo su contenido. El catálogo y el stock global se conservarán. Puedes deshacerlo antes de guardar la estructura.',
+      label:'Eliminar '+type,reject:true
+    });
+    if(!accepted||editorSaving||editorOwner!==state.user?.id||!warehouseDraft.includes(warehouse))return;
+    // Busca de nuevo por referencia para no quitar otra ubicación si cambió la lista.
+    const list=space?warehouse.spaces:warehouseDraft;
+    const index=list.indexOf(space||warehouse);
+    if(index<0)return;
+    editorDeleted.push({warehouse,space,index});
+    list.splice(index,1);
+    if(space)showEditorSpace(null);
+    else showEditorWarehouse(null);
+    toast('Se quitó «'+name+'» del borrador. Puedes deshacerlo antes de guardar.');
   }
-  function undoEditorSpace(){
+  function undoEditorRemoval(){
+    if(editorSaving)return;
     const removed=editorDeleted.pop();if(!removed)return;
-    if(warehouseDraft.includes(removed.warehouse))removed.warehouse.spaces.splice(Math.min(removed.index,removed.warehouse.spaces.length),0,removed.space);
-    renderEditor();
+    const {warehouse,space,index}=removed;
+    const list=space?warehouse.spaces:warehouseDraft;
+    list.splice(index,0,space||warehouse);
+    editorCompany=warehouse.empresa_id;
+    showEditorWarehouse(space?warehouseDraft.indexOf(warehouse):null);
+    toast('Se restauró «'+(space||warehouse).name+'» en su posición original.');
   }
   function duplicateEditorSpace(warehouse,space){
     const base=(space.name||'Andamio').slice(0,80);let number=1,name;
@@ -1603,6 +1641,10 @@ window.InventoryRuns = (() => {
     if(!editingCompany)return;
     const id=editingCompany.id,warehouses=warehouseDraft.filter(w=>w.empresa_id===id),spaces=warehouses.reduce((n,w)=>n+w.spaces.length,0);
     if(!window.confirm(`¿Borrar la empresa «${editingCompany.name}» y sus ${warehouses.length} almacenes y ${spaces} espacios del Editor? Se aplicará al pulsar Guardar estructura. Los espacios con conteos registrados no se pueden eliminar.`))return;
+    // Una empresa eliminada ya no puede recibir ubicaciones restauradas.
+    for(let i=editorDeleted.length-1;i>=0;i--){
+      if(editorDeleted[i].warehouse.empresa_id===id)editorDeleted.splice(i,1);
+    }
     companyDraft=companyDraft.filter(c=>c.id!==id);warehouseDraft=warehouseDraft.filter(w=>w.empresa_id!==id);editorCompany=companyDraft[0]?.id||null;editorWarehouse=null;editingCompany=null;closeWindows({saved:true});renderEditor();toast('Empresa quitada del borrador. Pulsa Guardar estructura para aplicar.');
   },'ghost-button editor-company-delete');deleteCompany.id='editorCompanyDelete';$('editorCompanyForm').append(deleteCompany);
   const warehouseWindow=node('section',undefined,'floating-window compact hidden');warehouseWindow.id='editorWarehouseWindow';warehouseWindow.tabIndex=-1;warehouseWindow.setAttribute('role','dialog');warehouseWindow.setAttribute('aria-modal','true');warehouseWindow.setAttribute('aria-labelledby','editorWarehouseDialogTitle');
@@ -1729,7 +1771,7 @@ window.InventoryRuns = (() => {
   editor.addEventListener('change',updateEditorDraftStatus);
   editor.addEventListener('click',()=>queueMicrotask(updateEditorDraftStatus));
   window.addEventListener('pagehide',persistEditorDraft);
-  const undoSpace=button('Deshacer eliminación',undoEditorSpace,'ghost-button hidden');undoSpace.id='editorUndoSpace';$('warehouseEditorSave').before(undoSpace);
+  const undoSpace=button('Deshacer eliminación',undoEditorRemoval,'ghost-button hidden');undoSpace.id='editorUndoSpace';$('warehouseEditorSave').before(undoSpace);
   undoSpace.dataset.actionTone='neutral';
   function structureDownloadButton(warehouse){
     const download=button('Descargar estructura (CSV)',()=>{
@@ -1845,7 +1887,7 @@ window.InventoryRuns = (() => {
       const create=button('+ Nuevo andamio',()=>openSpaceDialog(warehouse),'primary-button rack-create');
       const csv=structureDownloadButton(warehouse);csv.textContent='Almacén (CSV)';
       toolbar.append(overview,csv,create);if(editorSpace===null)card.append(toolbar);
-      const heading=node('div',undefined,'editor-heading');heading.append(editorInput(warehouse.name,'Nombre del almacén',v=>{warehouse.name=v;$('warehouseEditorTitle').textContent=v||'Almacén sin nombre';}),button('Quitar almacén',()=>{if(warehouse.spaces.some(s=>s.products.length)&&!confirm('¿Quitar este almacén y sus productos del boceto?'))return;warehouseDraft.splice(wi,1);showEditorWarehouse(null);},'ghost-button worker-delete'));if(editorSpace===null){
+      const heading=node('div',undefined,'editor-heading');heading.append(editorInput(warehouse.name,'Nombre del almacén',v=>{warehouse.name=v;$('warehouseEditorTitle').textContent=v||'Almacén sin nombre';}),button('Eliminar almacén',()=>requestEditorRemoval(warehouse),'ghost-button worker-delete'));if(editorSpace===null){
         const settings=node('details',undefined,'rack-settings');
         settings.append(node('summary','Editar almacén'),heading);
         card.append(settings);
@@ -1878,7 +1920,7 @@ window.InventoryRuns = (() => {
             showEditorSpace(si);
             const input=body.querySelector('.editor-space-identity input');input?.focus();input?.select();
           },'ghost-button'),'Editar '+(space.name||'espacio'),'<path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15Z"/>');
-          const remove=warehouseIconButton(button('',()=>removeEditorSpace(warehouse,space),'ghost-button worker-delete'),'Eliminar '+(space.name||'espacio'),'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>');
+          const remove=warehouseIconButton(button('',()=>requestEditorRemoval(warehouse,space),'ghost-button worker-delete'),'Eliminar '+(space.name||'espacio'),'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>');
           const duplicate=warehouseIconButton(button('',()=>duplicateEditorSpace(warehouse,space),'ghost-button'),'Duplicar '+(space.name||'espacio'),'<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V3H3v13h5"/>');
           actions.append(rackDownloadButton(warehouse,space,true),edit,duplicate,remove);tile.append(choice,actions);grid.append(tile);
         });
@@ -1906,7 +1948,7 @@ window.InventoryRuns = (() => {
         nameField.querySelector('input').maxLength=100;
         const levels=spaceLevels(space),levelCount=levels.length;
         identity.append(nameField,node('p',space.products.length+(space.products.length===1?' producto':' productos')+' · '+levelCount+(levelCount===1?' nivel':' niveles'),'editor-space-metrics'));
-        const remove=button('Eliminar andamio',()=>removeEditorSpace(warehouse,space),'ghost-button worker-delete');
+        const remove=button('Eliminar andamio',()=>requestEditorRemoval(warehouse,space),'ghost-button worker-delete');
         editorActionIcon(remove,'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>');
         top.append(identity,rackDownloadButton(warehouse,space),remove);section.append(top);
         let openLevels=editorOpenLevels.get(space);if(!openLevels){openLevels=new Set();editorOpenLevels.set(space,openLevels);}
@@ -1990,7 +2032,7 @@ window.InventoryRuns = (() => {
   $('runsMode').onchange=updateCreateMonth;
   async function saveEditorStructure(){
     if(editorSaving||editorRecovery||editorOwner!==state.user?.id)return false;editorSaving=true;
-    const b=$('warehouseEditorSave');b.disabled=true;$('warehouseEditorError').classList.add('hidden');
+    const b=$('warehouseEditorSave');b.disabled=true;undoSpace.disabled=true;$('warehouseEditorError').classList.add('hidden');
     $('warehouseEditorBody').inert=true;$('warehouseEditorClose').disabled=true;
     try{
       const current=await api('/api/inventories/layout');checkEditorResponse(current);
@@ -2015,7 +2057,7 @@ window.InventoryRuns = (() => {
       saved.layout.forEach((warehouse,wi)=>warehouse.spaces.forEach((space,si)=>{const previous=warehouseDraft[wi]?.spaces[si],open=previous&&editorOpenLevels.get(previous);if(open)editorOpenLevels.set(space,new Set(open));}));
       layoutRevision=saved.revision;warehouseDraft=saved.layout;companyDraft=saved.empresas;editorSavedDraft=editorSnapshot();editorDeleted.length=0;renderEditor();toast('Estructura guardada en este navegador.');
       return true;
-    }catch(error){showError($('warehouseEditorError'),error.message);return false;}finally{editorSaving=false;b.disabled=false;$('warehouseEditorBody').inert=false;$('warehouseEditorClose').disabled=false;}
+    }catch(error){showError($('warehouseEditorError'),error.message);return false;}finally{editorSaving=false;b.disabled=false;undoSpace.disabled=false;$('warehouseEditorBody').inert=false;$('warehouseEditorClose').disabled=false;}
   }
   $('warehouseEditorSave').onclick=saveEditorStructure;
   $('runsCreate').onsubmit=async e=>{
